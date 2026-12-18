@@ -1,0 +1,2193 @@
+<!doctype html>
+<html lang="zh-CN" data-ga-turn="t">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title data-i18n="title">Pencil Line Express</title>
+<link rel="icon" href="data:," />
+<style>
+:root {
+  --ga-paper: #fbf7ea; --ga-surface: #fffdf5; --ga-ink: #2f3540; --ga-pencil: #4a4f57; --ga-blue: #2b4c9b;
+  --ga-blue-soft: #7f9bd6; --ga-red: #c2412d; --ga-gold: #b8861f; --ga-grid: #b9d7e3; --ga-highlight: #f2d64b;
+  --ga-accent: #2b4c9b; --ga-on-accent: #ffffff; --ga-mid: #8fa3b3; --ga-sky: #fbf7ea; --ga-ground: #efe6cc;
+  --ga-night: #26324a; --ga-success: #3f7a4f; --ga-danger: #c2412d;
+  --ga-radius-edge: 10px; --ga-space-xs: 4px; --ga-space-sm: 8px; --ga-space-md: 12px; --ga-space-lg: 18px;
+  --ga-type-readable: 16px;
+  font-family: "Trebuchet MS", "Segoe UI", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  color: var(--ga-ink); background: var(--ga-paper);
+}
+* { box-sizing: border-box; }
+body { margin: 0; height: 100dvh; overflow: hidden; background: var(--ga-paper); }
+#world, #stage { position: fixed; inset: 0; }
+#nodes, #bubbles { position: fixed; inset: 0; pointer-events: none; }
+.band { position: fixed; inset-inline: 0; display: flex; align-items: center; gap: var(--ga-space-md); padding: var(--ga-space-sm) var(--ga-space-lg); pointer-events: none; }
+.band.top { top: 0; justify-content: space-between; align-items: flex-start; }
+.band.bottom { bottom: 0; justify-content: space-between; align-items: flex-end; }
+.band :is(button, a) { pointer-events: auto; }
+.titling h1 { margin: 0; font-size: clamp(20px, 2.4vw, 30px); letter-spacing: .02em; color: var(--ga-blue); font-style: italic; }
+.title-row { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; }
+.title-row h1 { white-space: nowrap; }
+.title-row .subtitle { margin: 0; font-size: 18px; color: var(--ga-pencil); font-style: italic; white-space: nowrap; }
+.titling .goal { margin: 2px 0 0; font-size: 18px; max-width: 44ch; }
+.meters { display: flex; gap: var(--ga-space-sm); flex-wrap: nowrap; flex: none; }
+.titling { min-width: 0; flex: 1 1 auto; }
+.meter { display: grid; justify-items: center; min-width: 92px; padding: 4px 10px; background: var(--ga-surface);
+  border: 2px solid var(--ga-pencil); border-radius: 12px 6px 14px 8px; box-shadow: 2px 3px 0 rgba(47,53,64,.15); }
+.meter .label { font-size: 18px; letter-spacing: .04em; color: var(--ga-pencil); }
+.meter output { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.meter[data-ga-level="warn"] { border-color: var(--ga-gold); }
+.meter[data-ga-level="danger"] { border-color: var(--ga-red); color: var(--ga-red); }
+.meter .warning { font-size: 18px; color: var(--ga-red); }
+.meter .target { font-size: 18px; color: var(--ga-pencil); }
+.meter[data-ga-level="ok"] .target { color: var(--ga-green, var(--ga-blue)); }
+.settings { display: flex; gap: var(--ga-space-sm); }
+.ga-button { font: inherit; font-size: 18px; min-height: 44px; min-width: 44px; padding: 6px 14px; cursor: pointer;
+  color: var(--ga-ink); background: var(--ga-surface); border: 2px solid var(--ga-pencil); border-radius: 14px 8px 12px 9px;
+  box-shadow: 2px 3px 0 rgba(47,53,64,.18); }
+.ga-button:hover { background: #fff6cf; }
+.ga-button:focus-visible { outline: 3px dashed var(--ga-blue); outline-offset: 3px; }
+.ga-button.primary { background: var(--ga-blue); color: var(--ga-on-accent); border-color: var(--ga-blue); }
+.coach { margin: 0; padding: 6px 12px; max-width: 60ch; font-size: 18px; background: rgba(255,253,245,.92); border-left: 4px solid var(--ga-blue); border-radius: 4px; }
+.coach[data-tone="bad"] { border-left-color: var(--ga-red); }
+.coach[data-tone="good"] { border-left-color: var(--ga-gold); }
+.keys { margin: 0; font-size: 18px; color: var(--ga-pencil); }
+/* Speed nodes for the next column: one per reachable speed. */
+.node { position: absolute; pointer-events: auto; padding: 0 0 0 24px; margin: 0; border: 0; background: transparent; cursor: ns-resize;
+  display: flex; align-items: center; white-space: nowrap; font: inherit; color: var(--ga-blue); }
+.node::before { content: ""; position: absolute; left: 11px; top: 50%; width: 12px; height: 12px; transform: translate(-50%, -50%);
+  border-radius: 50%; border: 2px solid var(--ga-pencil); background: var(--ga-surface); }
+.node[data-type="emergency"]::before { border-color: var(--ga-red); border-style: dashed; }
+.node[data-type="hold"]::before { width: 15px; height: 15px; border-color: var(--ga-blue); }
+.node:is(:hover, :focus-visible, [data-ghost])::before { width: 20px; height: 20px; background: var(--ga-highlight); }
+.node:focus-visible { outline: 2px dashed var(--ga-blue); outline-offset: 1px; }
+.node.flip { padding: 0 24px 0 0; flex-direction: row-reverse; transform: translateX(-100%); }
+.node.flip::before { left: auto; right: 11px; transform: translate(50%, -50%); }
+.node .tip { font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px; background: #fffdf5; box-shadow: 0 0 0 1px rgba(58,52,44,.18); white-space: nowrap; }
+.node:is(:hover, :focus-visible, [data-ghost]) .tip { background: var(--ga-highlight); color: var(--ga-ink); }
+.node .bad { color: var(--ga-red); }
+.node.compact .tip { font-size: 14px; padding: 1px 4px; }
+.node[aria-pressed="true"]::before { background: var(--ga-blue); }
+.prompt { position: absolute; transform: translate(0, -100%); pointer-events: none; padding: 4px 10px; font-size: 18px;
+  background: var(--ga-highlight); border: 2px solid var(--ga-pencil); border-radius: 10px 4px 10px 4px; white-space: nowrap; }
+.bubble { position: absolute; transform: translate(-50%, -100%); padding: 4px 10px; max-width: 30ch; font-size: 18px;
+  background: var(--ga-surface); border: 2px solid var(--ga-pencil); border-radius: 12px 12px 12px 2px; }
+.card { position: fixed; left: 50%; top: 200px; transform: translateX(-50%); width: max-content; max-width: min(46rem, 72vw); max-height: calc(100dvh - 270px); overflow: auto;
+  padding: 8px 20px 8px 14px; line-height: 1.22; background: var(--ga-surface); border: 2px solid var(--ga-pencil); border-radius: 18px 10px 16px 12px;
+  box-shadow: 4px 6px 0 rgba(47,53,64,.2); z-index: 20; }
+.card h2 { margin: 0 0 4px; color: var(--ga-blue); }
+.card ol { padding-left: 1.2em; margin: 2px 0 6px; }
+.card .end-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.card .end-row [data-ga-history-container] { margin: 0; width: auto; padding: 0; border: 0; background: transparent; max-height: none; }
+.card .end-row [data-ga-history-container] :is([data-ga-history-label], [data-ga-history]) { margin: 0; }
+.card p { margin: 0 0 4px; }
+.card li { font-size: 18px; margin: 0; font-variant-numeric: tabular-nums; }
+.card .stamp { flex: none; margin-left: auto; width: 64px; height: 64px; border-radius: 50%; display: grid; place-content: center; font-weight: 800;
+  border: 4px double currentColor; transform: rotate(-12deg); font-size: 15px; text-align: center; }
+.card[data-outcome="won"] .stamp { color: var(--ga-gold); }
+.card[data-outcome="lost"] .stamp { color: var(--ga-red); }
+[hidden] { display: none !important; }
+@media (max-width: 720px) {
+  .band.top { flex-wrap: wrap; }
+  .titling .goal { display: none; }
+}
+
+.card p { font-size: 18px; }
+.keys { max-width: 52ch; text-align: right; }
+.band .ga-button { white-space: nowrap; }
+
+</style>
+</head>
+<body>
+<div id="world" data-ga-world data-ga-art-stage>
+  <canvas id="stage" aria-hidden="true"></canvas>
+  <div id="nodes" role="group" data-i18n-label="nodes.label"></div>
+  <div id="bubbles" data-ga-feedback aria-live="polite"></div>
+</div>
+<header id="hud" class="band top" data-ga-hud="critical">
+  <div class="titling">
+    <div class="title-row"><h1 data-ga-copy="title" data-i18n="title"></h1><p class="subtitle" data-ga-copy="subtitle" data-i18n="subtitle"></p></div>
+    <p class="goal" id="goal" data-ga-goal></p>
+  </div>
+  <div class="meters">
+    <div class="meter" id="clock-meter">
+      <span class="label" data-i18n="hud.clock"></span>
+      <output id="clock"></output>
+      <b class="warning" hidden></b>
+    </div>
+    <div class="meter" id="ticket-meter" data-ga-meter="tickets" data-ga-min="0" data-ga-max="3" data-ga-threshold="0" data-ga-fail="below">
+      <span class="label" data-ga-meter-label data-i18n="hud.tickets"></span>
+      <output id="tickets"></output>
+      <b class="warning" data-ga-warning hidden></b>
+    </div>
+    <div class="meter" id="points-meter" data-ga-meter="points" data-ga-min="0" data-ga-max="15" data-ga-deadline="legsDone">
+      <span class="label" data-ga-meter-label data-i18n="hud.points"></span>
+      <output id="points"></output>
+      <span class="target" id="points-target"></span>
+      <b class="warning" id="points-warning" data-ga-warning hidden></b>
+    </div>
+  </div>
+  <div class="settings">
+    <button type="button" class="ga-button setting" id="locale" data-ga-locale-switch></button>
+    <button type="button" class="ga-button setting" id="sound" data-ga-audio="mute"></button>
+    <button type="button" class="ga-button setting" id="pause" data-ga-ui="pause"></button>
+  </div>
+</header>
+<footer class="band bottom">
+  <p id="coach" class="coach"></p>
+  <p id="keys" class="keys"></p>
+</footer>
+<section id="end" class="card" hidden>
+  <h2 id="end-title"></h2>
+  <p id="end-cause" data-ga-cause></p>
+  <ol id="end-legs"></ol>
+  <div class="end-row">
+    <section data-ga-history-container hidden></section>
+    <div class="stamp" id="end-stamp" aria-hidden="true"></div>
+    <button type="button" class="ga-button primary" id="retry" data-ga-restart data-ga-ui="restart"></button>
+  </div>
+</section>
+<script>window.__I18N__={"en":{"title":"Pencil Line Express","nodes.label":"Next speed on the line","hud.clock":"Timetable","hud.tickets":"Tickets","hud.points":"Stars","hud.clockValue":"{t}s / {due}s","hud.late":"Late!","hud.soon":"Due soon","hud.lastTicket":"Last ticket","goal":"Leg {n}/{total}: {from} → {to}. Stop on the chalk mark {mark} m away by {due}s.","station.maple":"Maple St","station.mill":"Mill Bridge","station.ash":"Ash Lane","station.lantern":"Lantern Hill","station.orchard":"Orchard Yard","station.clock":"Clocktower","keys":"Drag the pencil tip or click a dot · ↑/↓ then Enter · Space holds speed · Esc pauses","coach.start":"Pull the pencil tip up: the train moves exactly as far as the ink under your line.","coach.firstPrompt":"Pull up to start","coach.rolling":"Each grid square of ink is 8 m of track.","coach.zone":"Speed limit {limit} m/s on the hatched stretch ahead — it applies by position, not by time.","coach.signal":"Red signal at {at} m. It clears at {clear}s: don't shade past it before then.","coach.hold":"Waiting at the red signal.","coach.short":"Stopped {d} m short. Draw a little more line to creep on.","coach.spill":"Too steep! The emergency brake spilled the tea: this leg's medal drops a grade.","coach.speeding":"Over {limit} m/s in the restricted stretch — ticket torn. Each zone fines once, but this leg's medal is void.","coach.spad":"Passed a red signal! The train is withdrawn and every ticket on this leg is torn.","coach.late":"Running late: one ticket torn, and silver at best on this leg.","coach.overrun":"Ran {d} m past the mark into the buffer — ticket torn, no stars.","coach.cancelled":"Control cancelled the leg — ticket torn.","coach.arrive":"Stopped {e} m from the mark: {medal}.","coach.nextLeg":"Next leg: {from} → {to}, {mark} m. Fresh tickets at every station.","medal.gold":"GOLD","medal.silver":"SILVER","medal.bronze":"BRONZE","medal.none":"NO STARS","tip.metres":"+{m} m","tip.spill":"tea spills (medal drops a grade)","chart.speed":"speed (m/s)","chart.time":"time (s)","chart.cell":"□ = 4 s × 2 m/s = 8 m","chart.due":"due {due}s","chart.clear":"green at {clear}s","track.toGo":"{d} m to the mark","track.limit":"{limit}","track.mark":"mark","setting.locale":"中文","setting.soundOn":"Sound: on","setting.soundOff":"Sound: off","setting.pause":"Pause","end.won":"Line complete!","end.lost":"Out of tickets","end.wonCause":"Every leg finished with {points} stars (target {target}).","cause.overrun":"Tickets all torn on this leg: you overran the platform.","cause.spad":"Tickets all torn: you passed a red signal and the train was withdrawn.","cause.speeding":"Tickets all torn on this leg: too fast in the restricted stretch.","cause.late":"Tickets all torn on this leg: you ran late.","cause.cancelled":"Tickets all torn on this leg: so late the leg was cancelled.","end.leg":"{from} → {to}: {medal}, {e} m off, {time}s / due {due}s","end.retry":"Drive again","end.stampWon":"ON TIME","end.stampLost":"VOID","tip.speed":"{n} m/s","tip.points":"+{n} stars","tip.tickets":"tickets {n}","goal.left":"{d} m to go.","coach.confirmed":"That column holds {m} m of ink, so the train moved {m} m.","hud.target":"need {n} after leg {legs}","end.lostStars":"Not enough stars","cause.stars":"You finished the line, but Stars: {got} of the {need} the Clocktower needs. Stop closer to the marks.","coach.starsShort":"Only {got} stars; the Clocktower needs {need}.","hud.starsNeed":"need {n} this leg","hud.starsLost":"{n} short: out of reach","coach.voided":"Stopped {e} m from the mark, but this leg broke the speed limit: no stars.","hud.redAhead":"Red ahead","subtitle":"area under the line = distance","hud.ticketsAtRisk":"All at risk","tip.overrun":"overruns","tip.spad":"runs the red","tip.speeding":"speeding","tip.late":"late","tip.cancelled":"leg cancelled","tip.stuck":"can't stop now","tip.newBook":"fresh book of {book} next leg ({n})","end.lostSpad":"Red signal: train withdrawn","goal.staged":"Arrived: {medal}.","tip.doomedRed":"can't hold at the red","track.past":"{d} m past the mark","tip.overLimit":"still over (this zone already fined)","goal.past":"{d} m past the mark.","coach.overrunNext":"Ran {d} m past the mark into the buffer — ticket torn, no stars on this leg. The next leg starts with a fresh book of {book}.","tip.tornBook":"{torn} torn, then a fresh book of {book}: {n} overall"},"zh-CN":{"title":"铅笔快车","nodes.label":"速度线的下一个点","hud.clock":"时刻表","hud.tickets":"车票","hud.points":"星星","hud.clockValue":"{t}秒 / {due}秒","hud.late":"晚点！","hud.soon":"快到点了","hud.lastTicket":"最后一张","goal":"第 {n}/{total} 段：{from} → {to}。在 {due} 秒前停在 {mark} 米外的粉笔记号上。","station.maple":"枫树街","station.mill":"磨坊桥","station.ash":"梣树巷","station.lantern":"灯笼坡","station.orchard":"果园站","station.clock":"钟楼站","keys":"拖动笔尖或点圆点 · ↑/↓ 再按 Enter · 空格保持速度 · Esc 暂停","coach.start":"把笔尖往上拉：火车走的距离，正好是你的线下面涂满墨水的面积。","coach.firstPrompt":"往上拉，出发","coach.rolling":"每一格墨水等于 8 米轨道。","coach.zone":"前方斜线路段限速 {limit} 米/秒——按位置算，不按时间算。","coach.signal":"{at} 米处是红灯，{clear} 秒才转绿：在那之前别涂过它。","coach.hold":"在红灯前等待。","coach.short":"还差 {d} 米就停了。再画一点线，慢慢挪过去。","coach.spill":"太陡了！紧急刹车把茶洒了：这段的奖牌会降一级。","coach.speeding":"限速路段超过 {limit} 米/秒——撕掉一张车票。每个限速区只罚一次，但这段的奖牌已作废。","coach.spad":"闯了红灯！列车停运，这一段的车票全部作废。","coach.late":"晚点了——撕掉一张车票，这段最多银牌。","coach.overrun":"冲过记号 {d} 米，撞上车挡——撕掉一张车票，没有星。","coach.cancelled":"调度取消了这一段——撕掉一张车票。","coach.arrive":"停在离记号 {e} 米处：{medal}。","coach.nextLeg":"下一段：{from} → {to}，{mark} 米。每站发新车票。","medal.gold":"金牌","medal.silver":"银牌","medal.bronze":"铜牌","medal.none":"无星","tip.metres":"+{m} 米","tip.spill":"茶会洒（奖牌降一级）","chart.speed":"速度（米/秒）","chart.time":"时间（秒）","chart.cell":"□ = 4秒 × 2米/秒 = 8米","chart.due":"{due}秒到站","chart.clear":"{clear}秒转绿","track.toGo":"离记号 {d} 米","track.limit":"{limit}","track.mark":"记号","setting.locale":"English","setting.soundOn":"声音：开","setting.soundOff":"声音：关","setting.pause":"暂停","end.won":"全线跑完！","end.lost":"车票用完了","end.wonCause":"全线跑完，拿到 {points} 颗星（目标 {target}）。","cause.overrun":"这一段的车票撕光了：冲出了站台。","cause.spad":"车票全部作废：闯了红灯，列车被停运。","cause.speeding":"这一段的车票撕光了：限速路段开太快。","cause.late":"这一段的车票撕光了：晚点了。","cause.cancelled":"这一段的车票撕光了：晚太久，这段被取消了。","end.leg":"{from} → {to}：{medal}，差 {e} 米，用时 {time}秒 / 时限 {due}秒","end.retry":"再开一趟","end.stampWon":"准点","end.stampLost":"作废","tip.speed":"{n} 米/秒","tip.points":"星 +{n}","tip.tickets":"车票 {n}","goal.left":"还剩 {d} 米。","coach.confirmed":"这一格涂了 {m} 米墨水，火车就走了 {m} 米。","hud.target":"跑完 {legs} 段时要 {n} 颗","end.lostStars":"星星不够","cause.stars":"跑完了全线，但星星只有 {got} 颗，钟楼站要 {need} 颗：停得更准一点。","coach.starsShort":"只拿到 {got} 颗星，钟楼站要 {need} 颗。","hud.starsNeed":"这段要拿 {n} 星才够","hud.starsLost":"差 {n} 星，赶不上了","coach.voided":"停在离记号 {e} 米处，但这段在限速区超速了：没有星。","hud.redAhead":"前方红灯","subtitle":"线下面积 = 路程","hud.ticketsAtRisk":"可能撕光","tip.overrun":"冲出站台","tip.spad":"闯红灯","tip.speeding":"超速","tip.late":"晚点","tip.cancelled":"本段取消","tip.stuck":"已刹不住","tip.newBook":"下段换新本 {book} 张（{n}）","end.lostSpad":"闯红灯，列车停运","goal.staged":"到站：{medal}。","tip.doomedRed":"红灯前停不住","track.past":"过了记号 {d} 米","tip.overLimit":"仍超速（本区已罚过一次）","goal.past":"过了记号 {d} 米。","coach.overrunNext":"冲过记号 {d} 米，撞上车挡——这段撕掉一张车票、没有星。下一段换新车票本（{book} 张）。","tip.tornBook":"撕 {torn} 张再换新本 {book} 张，共 {n}"}};</script>
+<script>
+// Game-Anything kernel: turns a pure rules definition into window.__GA__.
+// The random generator lives inside the state, so reset/snapshot/restore are exact for free.
+(function () {
+  function makeKernel(def, makeReset) {
+    let S = null;
+    const listeners = [];
+    let quiet = false;
+    const clone = (x) => JSON.parse(JSON.stringify(x));
+
+    function rand() {
+      S._rng = (S._rng + 0x6d2b79f5) >>> 0;
+      let t = S._rng;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }
+    const tools = {
+      rand,
+      int: (lo, hi) => lo + Math.floor(rand() * (hi - lo + 1)),
+      pick: (arr) => arr[Math.floor(rand() * arr.length)],
+      chance: (p) => rand() < p,
+      log: (text, kind) => { S.log.push({ t: S.turn, text, kind: kind || 'info' }); if (S.log.length > 60) S.log.shift(); },
+    };
+    const emit = (ev, a) => { if (!quiet) listeners.forEach((f) => f(ev, a)); };
+    // A synchronous rules probe can suppress view notifications while it explores a snapshot.
+    function withoutNotifications(run) {
+      const previous = quiet;
+      quiet = true;
+      try { return run(); }
+      finally { quiet = previous; }
+    }
+
+    function resetTask(input) {
+      if (!input?.split) return resetState(input?.seed ?? input);
+      const { seed, split, difficulty, scenario } = input;
+      const descriptor = { seed, split, difficulty, ...(scenario === undefined ? {} : { scenario }) };
+      // Independent task RNG, matching agent-api/js/env-runtime.mjs.
+      let state = seed >>> 0;
+      const random = () => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(state ^ (state >>> 15), state | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      const spec = def.env.task(clone(descriptor), random);
+      resetState(seed, current => def.env.setup(current, clone({ ...descriptor, spec })), descriptor);
+    }
+    function resetState(seed, setup, descriptor) {
+      seed = (seed >>> 0) || 1;
+      S = { _rng: Math.imul(seed, 2654435761) >>> 0, seed, turn: 0, log: [] };
+      Object.assign(S, def.init(seed, tools));
+      if (setup) setup(S);
+      emit('reset', descriptor);
+    }
+    function status() { return def.status(S); }
+    function legalActions() { return status() === 'playing' ? def.actions(S) : []; }
+    function find(a) {
+      const id = typeof a === 'string' ? a : a && a.id;
+      return legalActions().find((x) => x.id === id);
+    }
+    function step(a) {
+      const act = find(a);
+      if (!act) return false;
+      def.apply(S, act, tools);
+      S.turn += 1;
+      emit('step', act);
+      return true;
+    }
+    return {
+      def,
+      on: (f) => listeners.push(f),
+      get S() { return S; },
+      api: {
+        version: 1,
+        withoutNotifications,
+        reset: makeReset ? makeReset(resetState) : resetTask,
+        state: () => clone(S),
+        status,
+        legalActions: () => clone(legalActions()),
+        step,
+        progress: () => Math.max(0, Math.min(1, def.progress(S))),
+        snapshot: () => clone(S),
+        restore: (snap) => { S = clone(snap); emit('restore'); },
+        actionTags: (a) => { const act = find(a); return act && def.tags ? def.tags(S, act) : []; },
+        phase: () => (def.phase ? String(def.phase(S)) : 'all'),
+      },
+    };
+  }
+
+  const resultOutcomes = new Set(['won', 'lost', 'draw']);
+
+  function runHistoryStore() {
+    const limit = 5;
+    const pathname = location.pathname;
+    const directoryEntry = /\/(?:index\.html)?$/.test(pathname);
+    const page = directoryEntry ? pathname.replace(/\/(?:index\.html)?$/, '') : pathname;
+    const prefix = 'ga-history:' + encodeURIComponent(page) + ':';
+    const session = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+    let sequence = 0;
+    let unsaved = [];
+    const valid = (entry) => resultOutcomes.has(entry?.outcome) && Number.isFinite(entry.at) && Math.abs(entry.at) <= 8.64e15;
+    const rank = (entry) => Number.isSafeInteger(entry.rank) ? entry.rank : entry.at;
+    const newest = (a, b) => rank(b) - rank(a) || b.order - a.order || b.key.localeCompare(a.key);
+
+    function json(key) {
+      try {
+        return JSON.parse(localStorage.getItem(key) ?? 'null');
+      } catch {
+        return null;
+      }
+    }
+
+    function read() {
+      const saved = [];
+      try {
+        for (const key of Object.keys(localStorage)) {
+          if (!key.startsWith(prefix)) continue;
+          const entry = json(key);
+          if (valid(entry)) saved.push({ ...entry, key });
+        }
+        saved.sort(newest);
+        // A record is removable only when at least five newer saved records already exist.
+        // Two tabs can prune the same older record without dropping either tab's new entry.
+        for (const { key } of saved.splice(limit)) localStorage.removeItem(key);
+      } catch { /* Browser storage can be unavailable. */ }
+      return [...saved, ...unsaved].sort(newest).slice(0, limit);
+    }
+
+    return {
+      read,
+      matches: (key) => key === null || key.startsWith(prefix),
+      append(outcome, { good, target }) {
+        const key = prefix + session + '-' + String(++sequence).padStart(10, '0');
+        const at = Date.now();
+        const [latest] = read();
+        // Use the wall clock for display and advance from the last saved position for ordering.
+        const next = latest ? Math.max(at, Math.floor(rank(latest)) + 1) : at;
+        const entry = { outcome, good, target, at, rank: next, order: performance.timeOrigin + performance.now() };
+        // Each completion owns its key, so simultaneous tabs do not replace one another's results.
+        try { localStorage.setItem(key, JSON.stringify(entry)); }
+        catch { unsaved = [{ ...entry, key }, ...unsaved].slice(0, limit); }
+      },
+    };
+  }
+
+  function adoptStyle(css) {
+    // A constructed sheet still applies where a host's content policy refuses inline <style>, as GameHub's does.
+    const style = new CSSStyleSheet();
+    style.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
+  }
+
+  function createRunHistory() {
+    const store = runHistoryStore();
+    let list = document.querySelector('[data-ga-history]');
+    let panel = list ? list.closest('[data-ga-history-container]') : document.querySelector('[data-ga-history-container]');
+    const end = panel ?? document.querySelector('#end');
+    if (!list) {
+      list = document.createElement('ol');
+      list.dataset.gaHistory = '';
+      if (end) {
+        const replay = end.querySelector('[data-ga-ui="restart"]');
+        end.insertBefore(list, replay?.parentElement === end ? replay : null);
+      } else {
+        panel = document.createElement('aside');
+        panel.dataset.gaRunHistory = '';
+        panel.append(list);
+        document.body.append(panel);
+      }
+    }
+    let label = list.parentElement.querySelector('[data-ga-history-label]');
+    if (!label) {
+      label = document.createElement('p');
+      label.dataset.gaHistoryLabel = '';
+      list.before(label);
+    }
+    adoptStyle(`
+      :is([data-ga-run-history], [data-ga-history-container]) {
+        width: min(16rem, calc(100vw - 1.5rem)); box-sizing: border-box; padding: .5rem .75rem;
+        max-height: 34dvh; overflow: auto; border: 1px solid; pointer-events: auto;
+        color: var(--ga-ink, CanvasText); background: var(--ga-surface, Canvas);
+      }
+      [data-ga-run-history] {
+        position: fixed; z-index: 2147483646; inset: 24dvh auto auto .75rem;
+      }
+      [data-ga-history-label] { margin: .25rem 0; font-weight: 600; }
+      [data-ga-history] { margin: 0 0 .5rem; padding: 0; list-style: none; }
+      [data-ga-history] li { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: baseline; }
+      [data-ga-history] time { margin-inline-start: auto; }
+      :is([data-ga-run-history], [data-ga-history-container], [data-ga-history-label], [data-ga-history])[hidden] { display: none !important; }
+    `);
+
+    let showing = false;
+    let renderedLanguage;
+    function visible(show) {
+      list.hidden = label.hidden = !show;
+      if (panel) panel.hidden = !show;
+    }
+    function render() {
+      const entries = store.read();
+      renderedLanguage = document.documentElement.lang;
+      const lang = /^zh/i.test(renderedLanguage) ? 'zh-CN' : 'en';
+      const [heading, won, lost, draw] = lang === 'zh-CN'
+        ? ['最近五局', '胜利', '失败', '平局']
+        : ['Last five games', 'Win', 'Loss', 'Draw'];
+      const outcomes = { won, lost, draw };
+      const date = new Intl.DateTimeFormat(lang, { dateStyle: 'short', timeStyle: 'short' });
+      label.textContent = heading;
+      list.replaceChildren(...entries.map(({ outcome, good, target, at }) => {
+        const row = document.createElement('li');
+        row.dataset.outcome = outcome;
+        const result = document.createElement('span');
+        result.className = 'rh-outcome';
+        result.textContent = outcomes[outcome];
+        row.append(result);
+        if (Number.isFinite(good) && Number.isFinite(target)) {
+          const score = document.createElement('span');
+          score.className = 'rh-score';
+          score.textContent = `${good} / ${target}`;
+          row.append(score);
+        }
+        const time = document.createElement('time');
+        time.className = 'rh-age';
+        time.dateTime = new Date(at).toISOString();
+        time.textContent = date.format(at);
+        row.append(time);
+        return row;
+      }));
+      visible(entries.length > 0);
+    }
+    window.addEventListener('storage', (event) => {
+      if (showing && store.matches(event.key)) render();
+    });
+    new MutationObserver(() => {
+      if (showing && document.documentElement.lang !== renderedLanguage) render();
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    return {
+      record: store.append,
+      show() { showing = true; render(); },
+      hide() { showing = false; visible(false); },
+    };
+  }
+
+  window.GAKernel = makeKernel;
+  if (typeof document !== 'undefined' && document.documentElement) watchForGame();
+
+  function pauseFocus(menu, resume, fallback) {
+    let previous;
+    let open = false;
+    const usable = (el) => el?.getClientRects().length && !el.closest('[inert]') && !el.matches(':disabled');
+    const focus = (el) => el?.focus({ preventScroll: true });
+    window.addEventListener('focusin', (event) => {
+      if (open && !menu.contains(event.target)) focus(resume);
+    }, true);
+    window.addEventListener('keydown', (event) => {
+      if (!open || event.key !== 'Tab') return;
+      const items = [...menu.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')]
+        .filter((el) => el.tabIndex >= 0 && usable(el));
+      const current = items.indexOf(document.activeElement);
+      const next = current === -1 ? (event.shiftKey ? items.length - 1 : 0) :
+        (current + (event.shiftKey ? -1 : 1) + items.length) % items.length;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      focus(items[next] ?? resume);
+    }, true);
+    return {
+      remember() { previous = document.activeElement; },
+      show(next, restore) {
+        if (open === next) return;
+        open = next;
+        if (open) focus(resume);
+        else if (restore) focus(usable(previous) ? previous : fallback(previous));
+      },
+    };
+  }
+
+  function watchForGame() {
+    const root = document.documentElement;
+    const readyPanel = () => document.querySelector('[data-ga-run-ready]');
+    const ownsFlow = () => root.dataset.gaFlow === 'off' ||
+      [...document.querySelectorAll('[data-ga-ui="start"]')].some((start) => !readyPanel()?.contains(start));
+    let api, controls;
+    let state, history;
+    let recorded = false;
+    let lastFrame, frameTime, frozenAt;
+    let frozenDuration = 0;
+    let inFrame = false;
+    // Convert input timestamps to the same time base as the wrapped animation frames.
+    const playTime = (now = performance.now()) => Math.max(0, (frozenAt ?? now) - frozenDuration);
+    const requestFrame = window.requestAnimationFrame;
+    // One native request per callback preserves cancellation and ordering. All callbacks
+    // in a frame see the same timestamp, even if one of them pauses or resumes the game.
+    const runFrame = (callback) => requestFrame.call(window, (now) => {
+      if (now !== lastFrame) {
+        frameTime = playTime(now);
+        lastFrame = now;
+      }
+      inFrame = true;
+      try { callback(frameTime); }
+      finally { inFrame = false; }
+      if (state === 'playing' && api) {
+        const outcome = api.status();
+        if (outcome !== 'playing') finish(outcome, true);
+      }
+    });
+    if (!ownsFlow()) {
+      window.GAPlayTime = playTime;
+      if (requestFrame) window.requestAnimationFrame = runFrame;
+    }
+
+    function setState(next) {
+      if (state === next) return;
+      const now = performance.now();
+      // Let result-screen animations finish. Count frozen time even if no animation frame ran.
+      if (next === 'ready' || next === 'paused') frozenAt ??= now;
+      else if (frozenAt !== undefined) {
+        frozenDuration += now - frozenAt;
+        frozenAt = undefined;
+      }
+      state = next;
+      root.dataset.gaState = next;
+      controls.show(next);
+      window.dispatchEvent(new Event('ga:run-state'));
+    }
+
+    const wrapped = new WeakSet();
+    let resetArgs;
+    let flowReset = false;
+    // The flow's own Reset returns to Ready. A reset from the game or an agent starts a fresh round
+    // in place, so a game's own Play or Retry control keeps working during and after a run.
+    function restart() {
+      flowReset = true;
+      try { api.reset(...(resetArgs ?? [api.state().seed])); }
+      finally { flowReset = false; }
+    }
+    function finish(outcome, complete) {
+      if (resultOutcomes.has(outcome)) {
+        history ??= createRunHistory();
+        if (complete && !recorded) {
+          history.record(outcome, api.state());
+          recorded = true;
+        }
+        history.show();
+      }
+      if (controls) setState('ended');
+    }
+    function bind(game, managed) {
+      if (wrapped.has(game)) return;
+      wrapped.add(game);
+      const { step, reset, restore, withoutNotifications } = game;
+      let probing = false;
+      if (withoutNotifications) game.withoutNotifications = function (run) {
+        const previous = probing;
+        probing = true;
+        try { return withoutNotifications.call(this, run); }
+        finally { probing = previous; }
+      };
+      game.step = function (...args) {
+        if (game !== api || probing) return step.apply(this, args);
+        if (managed && (state === 'paused' || (state === 'ready' && inFrame))) return false;
+        const result = step.apply(this, args);
+        if (result) {
+          if (managed && state === 'ready') setState('playing');
+          const outcome = game.status();
+          if (outcome !== 'playing') finish(outcome, true);
+        }
+        return result;
+      };
+      game.reset = function (...args) {
+        const result = reset.apply(this, args);
+        if (game === api && !probing) {
+          resetArgs = args;
+          recorded = false;
+          history?.hide();
+          if (managed) setState(flowReset || state === 'ready' || state === 'paused' ? 'ready' : 'playing');
+        }
+        return result;
+      };
+      if (restore) game.restore = function (...args) {
+        const result = restore.apply(this, args);
+        if (game === api && !probing) {
+          const outcome = game.status();
+          if (outcome !== 'playing') finish(outcome, false);
+          else {
+            history?.hide();
+            if (managed && state === 'ended') setState('playing');
+          }
+        }
+        return result;
+      };
+    }
+
+    Object.defineProperty(window, '__GA__', {
+      configurable: true, enumerable: true,
+      get: () => api,
+      set(game) {
+        if (api === game) return;
+        api = game;
+        if (!game || typeof game.step !== 'function' || typeof game.reset !== 'function') return;
+        if (!controls) {
+          // Markup may have been parsed after the kernel script, before publication.
+          if (ownsFlow()) {
+            if (window.requestAnimationFrame === runFrame) window.requestAnimationFrame = requestFrame;
+            if (window.GAPlayTime === playTime) delete window.GAPlayTime;
+            bind(game, false);
+            Object.defineProperty(window, '__GA__', { value: game, writable: true, configurable: true, enumerable: true });
+            return;
+          }
+          controls = flowControls(setState, restart, readyPanel());
+          if (!document.querySelector('[data-ga-turn]')) root.dataset.gaTurn = 'turn';
+        }
+        resetArgs = undefined;
+        recorded = false;
+        history?.hide();
+        bind(game, true);
+        setState('ready');
+      },
+    });
+  }
+
+  function flowControls(setState, restart, authoredReady) {
+    const root = document.documentElement;
+    const host = document.createElement('div');
+    host.dataset.gaFlowControls = '';
+    adoptStyle(`
+      [data-ga-flow-controls] { display: contents; }
+      /* An open run panel is modal: a near-clear backdrop marks the scene behind it as inert. In play the host has no box. */
+      [data-ga-flow-controls]:has(> .ga-panel:not([hidden])) { display: block; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; background: rgba(0,0,0,0.01); }
+      [data-ga-flow-controls] > :is(.ga-panel, button) { z-index: 2147483647; }
+      [data-ga-flow-controls] [hidden] { display: none !important; }
+      [data-ga-flow-controls] .ga-panel {
+        position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+        box-sizing: border-box; margin: 0; width: min(24rem, 92vw); max-height: 86dvh; overflow: auto;
+        padding: var(--ga-space-lg, 1rem); background: var(--ga-surface, revert); color: var(--ga-ink, revert);
+        pointer-events: auto; overflow-wrap: anywhere;
+      }
+      [data-ga-flow-controls] :is(h2, p) { margin: 0 0 var(--ga-space-md, .75rem); }
+      [data-ga-run-ready][hidden], #pause[hidden], #end-reset[hidden] { display: none !important; }
+      [data-ga-flow-controls] button { min-height: 44px; min-width: 44px; pointer-events: auto; }
+      [data-ga-flow-controls] button + button { margin-inline-start: var(--ga-space-sm, .5rem); }
+      [data-ga-flow-controls] > button { position: fixed; inset-inline-end: var(--ga-space-sm, .5rem); top: 25%; }
+    `);
+
+    function element(tag, parent) {
+      const el = document.createElement(tag);
+      parent.append(el);
+      return el;
+    }
+    function panel() {
+      const el = element('dialog', host);
+      el.className = 'ga-panel';
+      el.setAttribute('aria-modal', 'true');
+      el.open = true;
+      return el;
+    }
+    function button(parent, name, action, existing) {
+      const el = existing ?? element('button', parent);
+      el.type = 'button';
+      el.classList.add('ga-button');
+      el.dataset.gaUi = name;
+      el.addEventListener('click', (event) => {
+        if (name === 'pause' && existing) event.stopImmediatePropagation();
+        else event.stopPropagation();
+        action();
+      }, { capture: name === 'pause' && Boolean(existing) });
+      return el;
+    }
+    const play = () => setState('playing');
+    const pause = button(host, 'pause', () => setState('paused'), document.querySelector('button#pause'));
+    const ready = authoredReady ?? panel();
+    const title = ready.querySelector('h2') ?? element('h2', ready);
+    const goal = ready.querySelector('[data-ga-goal]') ?? element('p', ready);
+    const rules = ready.querySelector('#rules') ?? element('p', ready);
+    const start = button(ready, 'start', play, ready.querySelector('[data-ga-ui="start"]'));
+    const menu = authoredReady ? document.querySelector('#menu') : panel();
+    const heading = menu.querySelector('h2') ?? element('h2', menu);
+    const resume = button(menu, 'resume', play, menu.querySelector('[data-ga-ui="resume"]'));
+    const reset = button(menu, 'reset', restart, menu.querySelector('[data-ga-ui="reset"]'));
+    const endReset = button(host, 'reset', restart, authoredReady && document.querySelector('#end-reset'));
+    const focus = pauseFocus(menu, resume, () => pause);
+    for (const dialog of [ready, menu]) {
+      dialog.setAttribute('role', 'dialog');
+      dialog.setAttribute('aria-modal', 'true');
+    }
+    (document.body || root).append(host);
+
+    const strings = {
+      en: { title: 'Ready to play', goal: 'Follow the prompts in the game.',
+        first: 'Choose Start to begin.',
+        start: 'Start', pause: 'Pause', heading: 'Paused', resume: 'Resume', reset: 'Restart', endReset: 'Back to start' },
+      zh: { title: '准备开始', goal: '跟随游戏提示完成目标。',
+        first: '选择「开始」进入游戏。',
+        start: '开始', pause: '暂停', heading: '已暂停', resume: '继续', reset: '重来', endReset: '返回开始' },
+    };
+    const sourceTitle = [...document.querySelectorAll('[data-ga-copy="title"]')].find((el) => !ready.contains(el));
+    const sourceGoal = [...document.querySelectorAll('[data-ga-goal], #goal, #brief')].find((el) => !ready.contains(el));
+    function translate() {
+      const copy = /^zh/i.test(root.lang) ? strings.zh : strings.en;
+      title.textContent = sourceTitle?.textContent.trim() || document.title || copy.title;
+      goal.textContent = sourceGoal?.textContent.trim() || copy.goal;
+      rules.textContent = copy.first;
+      for (const [key, el] of Object.entries({ start, pause, heading, resume, reset })) {
+        if (el.textContent !== copy[key]) el.textContent = copy[key];
+      }
+      endReset.textContent = copy.endReset;
+      ready.setAttribute('aria-label', title.textContent);
+      menu.setAttribute('aria-label', heading.textContent);
+    }
+    const observer = new MutationObserver(translate);
+    observer.observe(root, { attributes: true, attributeFilter: ['lang'] });
+    for (const source of [sourceTitle, sourceGoal, document.querySelector('title')]) {
+      if (source) observer.observe(source, { childList: true, subtree: true, characterData: true });
+    }
+    translate();
+
+    const allowed = '[data-ga-ui="start"], [data-ga-ui="pause"], [data-ga-ui="resume"], [data-ga-ui="reset"], [data-ga-locale-switch], #mute, #sound, .toggles';
+    function gate(event) {
+      const state = root.dataset.gaState;
+      const control = event.target.closest?.(allowed);
+      let action;
+      if (event.type === 'keydown' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (event.key === 'Escape' && state === 'playing') action = () => setState('paused');
+        if (event.key === 'Escape' && state === 'paused') action = play;
+        if (event.key.toLowerCase() === 'r' && state === 'paused') action = () => reset.click();
+        if (event.key.toLowerCase() === 'r' && state === 'ended') action = restart;
+        if ((event.key === 'Enter' || event.key === ' ') && state === 'ready' && (!control || control === start)) action = play;
+      }
+      if (action) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!event.repeat) action();
+      } else if (state === 'ready' || state === 'paused') {
+        // Keep native menu navigation available while blocking gameplay listeners.
+        const menuField = state === 'paused' && event.target.closest?.('input, select, label') && menu.contains(event.target);
+        if (menuField) return;
+        if (event.type === 'keydown' || !control) {
+          if (!control && event.key !== 'Tab') event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      }
+    }
+    for (const type of ['keydown', 'pointerdown', 'click']) window.addEventListener(type, gate, true);
+
+    return {
+      show(state) {
+        if (state === 'paused') focus.remember();
+        if (state === 'playing' && (ready.contains(document.activeElement) || menu.contains(document.activeElement))) {
+          document.activeElement.blur();
+        }
+        ready.hidden = state !== 'ready';
+        menu.hidden = state !== 'paused';
+        pause.hidden = state !== 'playing';
+        endReset.hidden = state !== 'ended';
+        focus.show(state === 'paused', state === 'playing');
+        if (state === 'ready') start.focus({ preventScroll: true });
+      },
+    };
+  }
+})();
+
+</script>
+<script>
+// Pencil Line Express — pure rules. No DOM, no Math.random, no Date: only S and the kernel tools.
+//
+// The player draws a speed-time line in four-second columns. Each column is a straight segment from
+// the current speed v0 to the chosen speed v1, so the distance covered in it is the area of the
+// trapezoid under the segment: (v0 + v1) / 2 * 4 metres (net change theorem: position = start +
+// integral of speed). The slope of the segment is the acceleration (a = dv/dt): the motor allows at
+// most +1 m/s², the service brake -1 m/s², and anything steeper than that, down to -2 m/s², is an
+// emergency stop that spills the tea.
+(() => {
+  const DT = 4;            // seconds per column
+  const ACC = 4;           // most speed gained in one column (1 m/s² × 4 s)
+  const BRAKE = 4;         // most speed shed in one column at the service brake (1 m/s²)
+  const EMERGENCY = 8;     // most speed shed with the emergency brake (2 m/s²)
+  const STEP = 2;          // speeds are drawn in whole steps of 2 m/s
+  const OVERDUE = 40;      // seconds after the due time when control cancels an unfinished leg
+  const STATIONS = ['maple', 'mill', 'ash', 'lantern', 'orchard', 'clock'];
+
+  // Live rule inputs, one slot per knowledge rule. Every reset restores these defaults; a rule
+  // replay may change one scalar to show what the rule decides (see design/knowledge.json ruleCases).
+  const DEFAULTS = {
+    K1: { area: 'trapezoid' },   // distance per column: trapezoid under the segment (or 'top-speed' rectangle)
+    K2: { serviceBrake: BRAKE }, // speed shed per column without spilling: b = 1 m/s²
+    K3: { motor: ACC },          // speed gained per column: the motor's slope cap, 1 m/s²
+    K4: { enforced: true },      // a red signal passed before its clear time is a SPAD
+    K5: { enforced: true },      // the restriction limits speed by position
+  };
+  let P = JSON.parse(JSON.stringify(DEFAULTS));
+  function setStructureParameter(slot, key, value) {
+    if (!P[slot] || !Object.hasOwn(P[slot], key) || typeof value !== typeof DEFAULTS[slot][key]) return false;
+    P[slot][key] = value;
+    return true;
+  }
+
+  const area = (v0, v1) => P.K1.area === 'top-speed' ? Math.max(v0, v1) * DT : (v0 + v1) * DT / 2;
+  // Distance the train needs to stop from v using steps of at most `step` per column.
+  function stopDistance(v, step = P.K2.serviceBrake) {
+    let d = 0;
+    while (v > 0) { const n = Math.max(0, v - step); d += area(v, n); v = n; }
+    return d;
+  }
+  // Position reached tau seconds into a segment from v0 to v1 that starts at s0.
+  const posAt = (s0, v0, v1, tau) => s0 + v0 * tau + (v1 - v0) * tau * tau / (2 * DT);
+  const speedAt = (v0, v1, tau) => v0 + (v1 - v0) * tau / DT;
+  // Time into the segment when the (non-decreasing) position first reaches x.
+  function reach(s0, v0, v1, x) {
+    if (x <= s0) return 0;
+    let lo = 0, hi = DT;
+    for (let i = 0; i < 48; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (posAt(s0, v0, v1, mid) >= x) hi = mid; else lo = mid;
+    }
+    return hi;
+  }
+
+  // Everything one column does, judged against the leg's limits. Used by the rules, the planner and tags.
+  function judge(L, t0, s0, v0, v1) {
+    const s1 = s0 + area(v0, v1);
+    const t1 = t0 + DT;
+    const out = { s1, t1, spill: v0 - v1 > P.K2.serviceBrake, speeding: false, spad: false, overrun: s1 > L.mark + L.tol.ok };
+    if (P.K4.enforced && L.signal && s0 <= L.signal.at && s1 > L.signal.at) {
+      out.spad = t0 + reach(s0, v0, v1, L.signal.at) < L.signal.clear;
+    }
+    if (P.K5.enforced && L.zone && s1 >= L.zone.from && s0 <= L.zone.to) {
+      const ta = reach(s0, v0, v1, L.zone.from);
+      const tb = s1 <= L.zone.to ? DT : reach(s0, v0, v1, L.zone.to);
+      const fastest = Math.max(speedAt(v0, v1, ta), speedAt(v0, v1, tb));
+      out.speeding = fastest > L.zone.limit + 1e-9;
+    }
+    return out;
+  }
+
+  // True when, after a column ending at (t, s, v), even emergency braking would carry the train
+  // past the red signal before its clear time: the signal is passed at danger whatever comes next.
+  function committedToRed(L, t, s, v) {
+    if (!L.signal || s > L.signal.at) return false;
+    while (v > 0) {
+      const n = Math.max(0, v - EMERGENCY);
+      if (s + area(v, n) > L.signal.at) return t + reach(s, v, n, L.signal.at) < L.signal.clear;
+      s += area(v, n); v = n; t += DT;
+    }
+    return false;
+  }
+
+  function speeds(L, v) {
+    const lo = Math.max(0, v - EMERGENCY), hi = Math.min(L.vmax, v + P.K3.motor);
+    const list = [];
+    for (let n = lo; n <= hi; n += STEP) list.push(n);
+    return list;
+  }
+
+  // Breadth-first search over columns for the earliest clean stop on the chalk mark (no spill,
+  // no violation). Time only matters while the signal is still red, so states are keyed by
+  // (position, speed) once the signal has cleared and by (position, speed, column) before that.
+  function plan(L, start = { t: 0, s: 0, v: 0 }, maxCols = 80) {
+    const clearCol = L.signal ? Math.ceil(L.signal.clear / DT) : 0;
+    const t0col = Math.round(start.t / DT);
+    const seen = new Set();
+    let layer = [{ s: start.s, v: start.v, prev: null, n: null }];
+    for (let c = 0; c < maxCols && layer.length; c += 1) {
+      const col = t0col + c;
+      const next = [];
+      for (const node of layer) {
+        for (const n of speeds(L, node.v)) {
+          if (node.v - n > P.K2.serviceBrake) continue;
+          const j = judge(L, col * DT, node.s, node.v, n);
+          if (j.spad || j.speeding || j.s1 > L.mark + L.tol.gold) continue;
+          const key = `${j.s1}|${n}|${col + 1 < clearCol ? col + 1 : -1}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const child = { s: j.s1, v: n, prev: node, n };
+          if (n === 0 && Math.abs(j.s1 - L.mark) <= L.tol.gold && j.s1 !== start.s) {
+            const path = [];
+            for (let x = child; x.prev; x = x.prev) path.unshift(x.n);
+            return { cols: c + 1, path };
+          }
+          next.push(child);
+        }
+      }
+      layer = next;
+    }
+    return null;
+  }
+
+  const TIERS = {
+    campaign: { tickets: 3, target: 9, tol: { gold: 3, silver: 8, ok: 16 } },
+    1: { tickets: 2, target: 0, tol: { gold: 4, silver: 10, ok: 18 }, slack: 1.6 },
+    2: { tickets: 3, target: 3, tol: { gold: 3, silver: 8, ok: 16 }, slack: 1.8 },
+    3: { tickets: 2, target: 6, tol: { gold: 2, silver: 5, ok: 10 }, slack: 1.35 },
+  };
+
+  // Build one leg from a random source. `kind` picks which hazards the leg carries.
+  function makeLeg(int, kind, opts) {
+    const even = (lo, hi) => 2 * int(Math.ceil(lo / 2), Math.floor(hi / 2));
+    const quad = (lo, hi) => 4 * int(Math.ceil(lo / 4), Math.floor(hi / 4));
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const [lo, hi] = opts.dist;
+      const mark = quad(lo, hi);
+      const L = { kind, mark, vmax: opts.vmax ?? 20, tol: opts.tol, zone: null, signal: null };
+      if (kind === 'zone' || kind === 'both') {
+        // On a combined leg the signal comes first and the restriction after it.
+        const from = kind === 'both' ? even(mark * 0.48, mark * 0.58) : even(mark * 0.3, mark * 0.42);
+        L.zone = { from, to: from + even(mark * 0.18, mark * 0.26), limit: int(opts.limit?.[0] ?? 7, opts.limit?.[1] ?? 10) };
+      }
+      if (kind === 'signal' || kind === 'both') {
+        const at = even(mark * (kind === 'both' ? 0.22 : 0.28), mark * (kind === 'both' ? 0.32 : 0.4));
+        const free = plan({ ...L, signal: null, tol: { ...L.tol, gold: L.tol.gold } });
+        if (!free) continue;
+        // The signal clears some time after the fastest clean run would reach it.
+        let s = 0, v = 0, tReach = 0;
+        for (const n of free.path) {
+          const j = judge(L, tReach, s, v, n);
+          if (j.s1 > at) { tReach += reach(s, v, n, at); break; }
+          s = j.s1; v = n; tReach += DT;
+        }
+        L.signal = { at, clear: 4 * Math.ceil((tReach + int(opts.hold?.[0] ?? 8, opts.hold?.[1] ?? 20)) / 4) };
+      }
+      const best = plan(L);
+      if (!best) continue;
+      L.best = best.cols * DT;
+      L.due = DT * Math.ceil(best.cols * opts.slack);
+      return L;
+    }
+    throw new Error('no feasible leg');
+  }
+
+  function campaignLegs(int) {
+    const tol = TIERS.campaign.tol;
+    return [
+      makeLeg(int, 'open', { dist: [330, 400], tol, slack: 1.4 }),
+      makeLeg(int, 'zone', { dist: [460, 560], tol, slack: 1.35, limit: [12, 14] }),
+      makeLeg(int, 'signal', { dist: [460, 560], tol, slack: 1.3, hold: [16, 28] }),
+      makeLeg(int, 'both', { dist: [600, 720], tol, slack: 1.25, limit: [7, 9], hold: [16, 28] }),
+      makeLeg(int, 'both', { dist: [720, 860], tol, slack: 1.2, limit: [6, 8], hold: [16, 32] }),
+    ].map((L, i) => ({ ...L, id: `leg-${i + 1}`, from: STATIONS[i], to: STATIONS[i + 1] }));
+  }
+
+  // Each station issues a fresh book of tickets: a leg is lost only if every ticket in it is torn.
+  function startLeg(S) {
+    S.t = 0; S.pos = 0; S.v = 0;
+    S.tickets = S.ticketBook;
+    S.trace = [{ t: 0, v: 0, s: 0 }];
+    S.flags = { late: false, spad: false, speeding: false, spill: false };
+  }
+  const leg = (S) => S.legs[Math.min(S.leg, S.legs.length - 1)];
+
+  function loseTicket(S, cause) {
+    S.tickets = Math.max(0, S.tickets - 1);
+    S.ev.push({ kind: 'ticket', cause, left: S.tickets });
+    S.rw -= 0.3;
+    if (S.tickets === 0 && !S.out) { S.out = 'lost'; S.cause = cause; }
+  }
+
+  function finishLeg(S, result) {
+    const L = leg(S);
+    const record = { id: L.id, from: L.from, to: L.to, mark: L.mark, ...result, time: S.t, due: L.due, ...S.flags };
+    S.done.push(record);
+    S.legsDone = S.done.length;
+    S.stopError = record.error; S.stopSpill = record.spill;
+    S.lastLeg = { leg: L, trace: S.trace, record };
+    S.points += record.points;
+    S.rw += record.points * 0.1;
+    S.ev.push({ kind: 'leg', record });
+    if (S.out) return;
+    if (S.done.length >= S.legs.length) {
+      // The terminus only honours the run if the stars earned for precise stops reach the target.
+      if (S.points >= S.target) { S.out = 'won'; S.ev.push({ kind: 'won' }); }
+      else { S.out = 'lost'; S.cause = 'stars'; S.ev.push({ kind: 'short', need: S.target, got: S.points }); }
+      return;
+    }
+    S.leg += 1;
+    startLeg(S);
+  }
+
+  const MEDAL_POINTS = { gold: 3, silver: 2, bronze: 1, none: 0 };
+  function medalFor(L, error) {
+    const e = Math.abs(error);
+    return e <= L.tol.gold ? 'gold' : e <= L.tol.silver ? 'silver' : 'bronze';
+  }
+
+  window.GAME_RULES = {
+    consts: { DT, ACC, BRAKE, EMERGENCY, OVERDUE, STEP, STATIONS },
+    mech: { EMERGENCY, area, stopDistance, judge, committedToRed, plan, speeds, posAt, speedAt, reach, medalFor, MEDAL_POINTS },
+    structureParameters: () => JSON.parse(JSON.stringify(P)),
+    setStructureParameter,
+    init(seed, t) {
+      P = JSON.parse(JSON.stringify(DEFAULTS));
+      const S = {
+        mode: 'campaign', legs: campaignLegs(t.int), leg: 0, ticketBook: TIERS.campaign.tickets, tickets: TIERS.campaign.tickets,
+        target: TIERS.campaign.target, legsDone: 0, stopError: null, stopSpill: null,
+        done: [], points: 0, out: null, cause: null, ev: [], rw: 0, lastLeg: null, last: null,
+      };
+      startLeg(S);
+      return S;
+    },
+    actions(S) {
+      const L = leg(S);
+      return speeds(L, S.v).map((n) => {
+        const type = n > S.v ? 'accelerate' : n === S.v ? 'hold' : S.v - n > P.K2.serviceBrake ? 'emergency' : 'brake';
+        const a = { id: `speed-${n}`, type };
+        if (n === S.v) { a.idle = true; a.input = { kind: 'key', key: 'Space' }; }
+        return a;
+      });
+    },
+    apply(S, a) {
+      S.ev = [];
+      S.rw = 0;
+      const L = leg(S);
+      const v0 = S.v, v1 = Number(a.id.slice(6));
+      const j = judge(L, S.t, S.pos, v0, v1);
+      S.last = { v0, v1, s0: S.pos, t0: S.t, legIndex: S.leg, ...j };
+      S.ev.push({ kind: 'segment', v0, v1, metres: j.s1 - S.pos });
+      S.t = j.t1;
+      if (j.spill && !S.flags.spill) { S.flags.spill = true; S.ev.push({ kind: 'spill' }); }
+      else if (j.spill) S.ev.push({ kind: 'spill' });
+      if (j.overrun) {
+        // The train runs off the end of the platform into the buffer stop.
+        S.pos = L.mark + L.tol.ok + 6;
+        S.v = 0;
+        S.trace.push({ t: S.t, v: v1, s: j.s1 });
+        S.ev.push({ kind: 'overrun', by: j.s1 - (L.mark + L.tol.ok) });
+        loseTicket(S, 'overrun');
+        finishLeg(S, { error: j.s1 - L.mark, medal: 'none', points: 0, overrun: true });
+        return;
+      }
+      S.pos = j.s1;
+      S.v = v1;
+      S.trace.push({ t: S.t, v: v1, s: j.s1 });
+      if (j.spad && !S.flags.spad) {
+        // A signal passed at danger takes the train out of service: every ticket on the leg is torn.
+        S.flags.spad = true; S.ev.push({ kind: 'spad' });
+        while (S.tickets > 0 && !S.out) loseTicket(S, 'spad');
+      }
+      if (j.speeding && !S.flags.speeding) { S.flags.speeding = true; S.ev.push({ kind: 'speeding' }); loseTicket(S, 'speeding'); }
+      const arrived = v1 === 0 && S.pos >= L.mark - L.tol.ok && S.pos !== S.last.s0;
+      if (S.t > L.due && !S.flags.late) { S.flags.late = true; S.ev.push({ kind: 'late' }); loseTicket(S, 'late'); }
+      if (arrived) {
+        const error = S.pos - L.mark;
+        let medal = medalFor(L, error);
+        if (S.flags.spill) medal = medal === 'gold' ? 'silver' : 'bronze';
+        // A late arrival is still an arrival, but it cannot be gold.
+        if (S.flags.late && medal === 'gold') medal = 'silver';
+        // A red signal passed at danger or speeding in the restriction voids the leg's medal.
+        const voided = S.flags.spad || S.flags.speeding;
+        if (voided) medal = 'none';
+        finishLeg(S, { error, medal, points: MEDAL_POINTS[medal], overrun: false, voided });
+        return;
+      }
+      if (S.t >= L.due + OVERDUE) {
+        S.ev.push({ kind: 'cancelled' });
+        loseTicket(S, 'cancelled');
+        finishLeg(S, { error: S.pos - L.mark, medal: 'none', points: 0, overrun: false, cancelled: true });
+        return;
+      }
+      if (S.out) finishLeg(S, { error: S.pos - L.mark, medal: 'none', points: 0, overrun: false });
+    },
+    status(S) { return S.out || 'playing'; },
+    progress(S) {
+      if (S.out === 'won') return 1;
+      if (S.out === 'lost') return 0;
+      const L = leg(S);
+      const along = Math.max(0, Math.min(1, S.pos / L.mark));
+      const safe = S.pos + stopDistance(S.v) <= L.mark + L.tol.ok ? 1 : 0.4;
+      const run = (S.done.length + 0.9 * along * safe) / S.legs.length;
+      // Stars decide the terminus, so precise stops count alongside distance covered.
+      const stars = Math.min(1, S.points / (3 * S.legs.length));
+      const clean = S.flags.spad || S.flags.speeding ? 0 : 1;
+      return 0.55 * run + 0.35 * stars + 0.1 * clean * (S.tickets / S.ticketBook);
+    },
+    phase(S) { return leg(S).id; },
+    // Knowledge tags: K1 area = distance, K2 braking area grows with v², K3 slope = acceleration,
+    // K4 position at the signal's clear time, K5 a speed limit that applies by position.
+    tags(S, a) {
+      const L = leg(S);
+      const v1 = Number(a.id.slice(6));
+      const j = judge(L, S.t, S.pos, S.v, v1);
+      const left = L.mark + L.tol.ok - j.s1;
+      const tags = [];
+      if (j.overrun || stopDistance(v1, EMERGENCY) > left) tags.push('K1:violate');
+      else if (v1 > 0 || S.pos > 0) tags.push('K1:follow');
+      if (!j.overrun) {
+        if (stopDistance(v1) > left && stopDistance(v1, EMERGENCY) <= left) tags.push('K2:violate');
+        else if (v1 < S.v && stopDistance(S.v) >= L.mark - S.pos - 2 * DT * S.v) tags.push('K2:follow');
+      }
+      if (j.spill) tags.push('K3:violate');
+      else if (v1 < S.v) tags.push('K3:follow');
+      if (L.signal && S.pos <= L.signal.at && S.t < L.signal.clear) {
+        // Committing to the red: after this column not even the emergency brake keeps the train
+        // short of the signal before its clear time.
+        tags.push(j.spad || committedToRed(L, j.t1, j.s1, v1) ? 'K4:violate' : 'K4:follow');
+      }
+      if (L.zone && S.pos <= L.zone.to) {
+        const before = j.s1 < L.zone.from;
+        const tooFast = before ? stopDistance(v1) - stopDistance(Math.min(v1, L.zone.limit)) > L.zone.from - j.s1 : v1 > L.zone.limit;
+        tags.push(j.speeding || tooFast ? 'K5:violate' : 'K5:follow');
+      }
+      return tags;
+    },
+    env: {
+      observe(S) {
+        const L = leg(S);
+        return {
+          leg: S.leg + 1, legs: S.legs.length, time: S.t, due: L.due, position: S.pos, speed: S.v,
+          mark: L.mark, vmax: L.vmax, tolGold: L.tol.gold, tolSilver: L.tol.silver, tolPlatform: L.tol.ok,
+          hasZone: Boolean(L.zone), zoneFrom: L.zone?.from ?? 0, zoneTo: L.zone?.to ?? 0, zoneLimit: L.zone?.limit ?? 0,
+          hasSignal: Boolean(L.signal), signalAt: L.signal?.at ?? 0, signalClear: L.signal?.clear ?? 0,
+          tickets: S.tickets, points: S.points, target: S.target, spilled: S.flags.spill, late: S.flags.late,
+        };
+      },
+      reward(S) {
+        if (S.out === 'won') return 1;
+        if (S.out === 'lost') return -1;
+        return S.rw;
+      },
+      task({ difficulty }, random) {
+        const int = (lo, hi) => lo + Math.floor(random() * (hi - lo + 1));
+        const T = TIERS[difficulty];
+        const base = { tol: T.tol, slack: T.slack };
+        const legs = difficulty === 1
+          ? [makeLeg(int, 'open', { ...base, dist: [200, 280], vmax: 16 })]
+          : difficulty === 2
+            ? [makeLeg(int, 'zone', { ...base, dist: [360, 460], limit: [8, 10] }),
+              makeLeg(int, 'signal', { ...base, dist: [360, 460], hold: [8, 16] })]
+            : [makeLeg(int, 'zone', { ...base, dist: [460, 560], limit: [7, 9] }),
+              makeLeg(int, 'signal', { ...base, dist: [460, 560], hold: [8, 16] }),
+              makeLeg(int, 'both', { ...base, dist: [600, 760], limit: [7, 10], hold: [8, 20] })];
+        return { tickets: T.tickets, target: T.target, legs: legs.map((L, i) => ({ ...L, id: `leg-${i + 1}`, from: STATIONS[i], to: STATIONS[i + 1] })) };
+      },
+      setup(S, { spec }) {
+        S.mode = 'task';
+        S.legs = spec.legs;
+        S.ticketBook = spec.tickets;
+        S.target = spec.target;
+        S.leg = 0; S.done = []; S.legsDone = 0; S.stopError = null; S.stopSpill = null; S.points = 0; S.out = null; S.cause = null; S.ev = []; S.rw = 0; S.lastLeg = null; S.last = null;
+        startLeg(S);
+      },
+      verify(S) {
+        const outcome = S.out || 'lost';
+        const golds = S.done.filter((r) => r.medal === 'gold').length;
+        return {
+          success: outcome === 'won', outcome, score: S.points * 10 + S.tickets,
+          metrics: { legs: S.done.length, points: S.points, golds, tickets: S.tickets,
+            meanError: S.done.length ? Math.round(S.done.reduce((sum, r) => sum + Math.abs(r.error), 0) / S.done.length) : 0 },
+        };
+      },
+      counterfactual(S) {
+        // Later legs are hidden until they start; changing them must not change what the driver sees now.
+        const variants = [{ ...S, seed: (S.seed ^ 1) >>> 0 }, { ...S, _rng: (S._rng ^ 1) >>> 0 }];
+        if (S.leg + 1 < S.legs.length) {
+          variants.push({ ...S, legs: S.legs.map((L, i) => (i > S.leg ? { ...L, mark: L.mark + 40, due: L.due + 12 } : L)) });
+        }
+        return variants;
+      },
+    },
+  };
+})();
+
+</script>
+<script>
+// Synthesized sound for Pencil Line Express (Web Audio, no files). The context starts on the first
+// user gesture, as browsers require. Every cue also has a visual equivalent in the scene.
+(() => {
+  let ctx = null;
+  let master = null;
+  let out = null;              // the gain the cue being scheduled feeds; it joins the master
+  let enabled = true;
+  function ensure() {
+    if (ctx || !enabled) return ctx;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC({ sampleRate: 48000 });
+    master = ctx.createGain();
+    master.gain.value = 0.5;
+    master.connect(ctx.destination);
+    return ctx;
+  }
+  function noise(duration) {
+    const buffer = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * duration)), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let seed = 7;
+    for (let i = 0; i < data.length; i += 1) { seed = (seed * 16807) % 2147483647; data[i] = (seed / 2147483647) * 2 - 1; }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    return src;
+  }
+  function env(node, at, attack, hold, release, peak) {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(peak, at + attack);
+    g.gain.setValueAtTime(peak, at + attack + hold);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + attack + hold + release);
+    node.connect(g);
+    g.connect(out || master);
+    return g;
+  }
+  function tone(freq, at, dur, type = 'sine', peak = 0.3) {
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, at);
+    env(o, at, 0.01, dur * 0.3, dur * 0.7, peak);
+    o.start(at);
+    o.stop(at + dur + 0.05);
+    return o;
+  }
+  function filtered(at, dur, freq, q, peak) {
+    const src = noise(dur + 0.05);
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = freq;
+    f.Q.value = q;
+    src.connect(f);
+    env(f, at, 0.005, dur * 0.4, dur * 0.6, peak);
+    src.start(at);
+    src.stop(at + dur + 0.05);
+  }
+  const cues = {
+    // Pencil scratch: brighter for a higher drawn speed.
+    scratch({ speed = 0 } = {}) { const t = ctx.currentTime; filtered(t, 0.12, 2400 + speed * 120, 3, 0.25); },
+    // Wheels on rail joints while the segment rolls; quicker clicks when faster.
+    roll({ speed = 0 } = {}) {
+      const t = ctx.currentTime;
+      const n = Math.min(6, Math.max(1, Math.round(speed / 3)));
+      for (let i = 0; i < n; i += 1) filtered(t + i * (0.6 / n), 0.05, 380, 2, 0.18);
+    },
+    bell() { const t = ctx.currentTime; tone(1318, t, 0.9, 'triangle', 0.25); tone(1976, t + 0.02, 0.7, 'sine', 0.12); },
+    fanfare() { const t = ctx.currentTime; [523, 659, 784, 1046].forEach((f, i) => tone(f, t + i * 0.12, 0.35, 'triangle', 0.22)); },
+    stamp() { const t = ctx.currentTime; tone(110, t, 0.18, 'sine', 0.45); filtered(t, 0.08, 900, 1, 0.2); },
+    thud() { const t = ctx.currentTime; tone(70, t, 0.35, 'sine', 0.6); filtered(t, 0.3, 300, 0.8, 0.4); },
+    tear() { const t = ctx.currentTime; filtered(t, 0.25, 3200, 0.7, 0.3); filtered(t + 0.08, 0.2, 1800, 0.7, 0.2); },
+    tick() { const t = ctx.currentTime; tone(1800, t, 0.04, 'square', 0.08); },
+    splash() { const t = ctx.currentTime; filtered(t, 0.35, 1200, 0.6, 0.35); },
+    warn() { const t = ctx.currentTime; tone(660, t, 0.15, 'square', 0.12); tone(520, t + 0.17, 0.2, 'square', 0.12); },
+    lose() { const t = ctx.currentTime; [392, 330, 262].forEach((f, i) => tone(f, t + i * 0.18, 0.4, 'triangle', 0.22)); },
+    // Guard's whistle for a fresh run.
+    whistle() { const t = ctx.currentTime; tone(2093, t, 0.3, 'sine', 0.18); tone(2349, t + 0.02, 0.28, 'sine', 0.1); },
+  };
+  // Seconds each cue sounds, for the probe's measurement window.
+  const lengths = { scratch: 0.17, roll: 0.7, bell: 0.95, fanfare: 0.85, stamp: 0.25, thud: 0.4, tear: 0.35,
+    tick: 0.1, splash: 0.4, warn: 0.42, lose: 0.8, whistle: 0.35 };
+  window.GASound = {
+    get enabled() { return enabled; },
+    set enabled(value) { enabled = Boolean(value); if (master) master.gain.value = enabled ? 0.5 : 0; },
+    unlock() { if (ensure() && ctx.state === 'suspended') ctx.resume(); },
+    play(name, options) {
+      if (!enabled || !ensure() || !cues[name]) return;
+      if (ctx.state === 'suspended') ctx.resume();
+      // Each cue runs through its own gain before the master, so a probe can measure it alone.
+      const cueGain = ctx.createGain();
+      cueGain.connect(master);
+      out = cueGain;
+      const when = ctx.currentTime;
+      try { cues[name](options); } catch { /* A failed cue never blocks play. */ } finally { out = null; }
+      const event = options?.event;
+      if (event) window.__GA_AUDIO_PROBE__?.observeStinger?.(name, cueGain, when, when + (lengths[name] ?? 0.5), event);
+    },
+  };
+})();
+
+</script>
+<script>
+// Pencil Line Express — view. Draws the notebook page from rules state every frame, turns pointer
+// and keyboard input into kernel actions, and stages the consequences (ink filling under the line,
+// the train rolling exactly that far, the tea glass tilting with the slope, stamps and torn tickets).
+(async function () {
+  const params = new URLSearchParams(location.search);
+  const FAST = params.has('fast');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const still = () => reduced.matches;           // reduced motion snaps move transitions to their end
+  const calm = () => reduced.matches;            // stop idle motion (fast automation keeps the world alive)
+  const seed = /^\d+$/.test(params.get('seed') ?? '') ? Number(params.get('seed')) >>> 0 || 1 : 1;
+  const tables = {};
+  await Promise.all(['en', 'zh-CN'].map(async (code) => {
+    tables[code] = window.__I18N__[code];
+  }));
+  let lang = params.get('lang') === 'en' ? 'en' : 'zh-CN';
+  const t = (key, vars = {}) => String(tables[lang][key] ?? tables.en[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
+
+  const R = window.GAME_RULES;
+  const { DT, BRAKE } = R.consts;
+  const M = R.mech;
+  const K = window.GAKernel(R);
+  const G = K.api;
+  const sound = window.GASound;
+  // Audio occurrences: the element that shows a consequence carries the same fresh ID that its cue
+  // reports, whether or not sound is on.
+  const session = Math.random().toString(36).slice(2, 8);
+  let occurrences = 0;
+  function cue(name, impact, role, options = {}) {
+    const occurrence = `${session}/${K.S.turn}/${name}/${++occurrences}`;
+    if (impact) impact.dataset.gaAudioOccurrence = occurrence;
+    sound.play(name, { ...options, event: { role, occurrence } });
+  }
+  const $ = (s) => document.querySelector(s);
+  const canvas = $('#stage');
+  const g = canvas.getContext('2d');
+  const nodesEl = $('#nodes');
+  const bubbles = $('#bubbles');
+  const coach = $('#coach');
+  const ui = {
+    goal: $('#goal'), clock: $('#clock'), clockMeter: $('#clock-meter'), tickets: $('#tickets'), ticketMeter: $('#ticket-meter'),
+    points: $('#points'), pointsMeter: $('#points-meter'), pointsTarget: $('#points-target'), locale: $('#locale'), sound: $('#sound'), pause: $('#pause'), keys: $('#keys'),
+    end: $('#end'), endTitle: $('#end-title'), endCause: $('#end-cause'), endLegs: $('#end-legs'), endStamp: $('#end-stamp'), retry: $('#retry'),
+  };
+  const C = {
+    paper: '#fbf7ea', grid: '#cfe3ec', gridStrong: '#9cc8d8', pencil: '#4a4f57', ink: '#2b4c9b', inkFill: 'rgba(91,124,201,0.30)',
+    red: '#c2412d', gold: '#c99a2e', highlight: 'rgba(242,214,75,0.55)', green: '#3f7a4f', night: '#26324a', chalk: '#f2d64b',
+  };
+
+  // ---- camera ---------------------------------------------------------------------------------
+  const WORLD = { w: 1600, h: 900 };
+  const cam = { s: 1, ox: 0, oy: 0, W: 0, H: 0 };
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    cam.W = innerWidth; cam.H = innerHeight;
+    canvas.width = Math.round(cam.W * dpr); canvas.height = Math.round(cam.H * dpr);
+    canvas.style.width = `${cam.W}px`; canvas.style.height = `${cam.H}px`;
+    cam.s = Math.min(cam.W / WORLD.w, cam.H / WORLD.h);
+    cam.ox = (cam.W - WORLD.w * cam.s) / 2; cam.oy = (cam.H - WORLD.h * cam.s) / 2;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  const toScreen = (x, y) => ({ x: cam.ox + x * cam.s, y: cam.oy + y * cam.s });
+  const toWorld = (x, y) => ({ x: (x - cam.ox) / cam.s, y: (y - cam.oy) / cam.s });
+
+  // ---- geometry of the chart and track for a leg ------------------------------------------------
+  const CH = { x: 170, y: 150, w: 1250, h: 330, vtop: 20 };
+  const TR = { x: 260, w: 1260, rail: 770 };
+  function chartGeom(L, tNow) {
+    const cols = Math.max(Math.ceil((L.due + 12) / DT), Math.ceil(tNow / DT) + 4, 12);
+    const cw = CH.w / cols;
+    return {
+      cols, cw,
+      tx: (time) => CH.x + (time / DT) * cw,
+      vy: (v) => CH.y + CH.h - (v / CH.vtop) * CH.h,
+      vFromY: (y) => (CH.y + CH.h - y) / CH.h * CH.vtop,
+    };
+  }
+  function trackGeom(L) {
+    const span = L.mark + L.tol.ok + 60;
+    const k = TR.w / span;
+    return { k, sx: (m) => TR.x + m * k };
+  }
+
+  // ---- pencil helpers -----------------------------------------------------------------------------
+  const hash = (a, b) => { const x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return x - Math.floor(x); };
+  const jit = (x, y, amp = 1.2) => (hash(Math.round(x), Math.round(y)) - 0.5) * 2 * amp;
+  function pencilLine(points, width = 2.4, color = C.pencil, amp = 1.1) {
+    g.save();
+    g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (let pass = 0; pass < 2; pass += 1) {
+      g.globalAlpha = pass ? 0.45 : 0.95;
+      g.beginPath();
+      points.forEach(([x, y], i) => {
+        const px = x + jit(x + pass * 3, y, amp), py = y + jit(y, x + pass * 7, amp);
+        if (i) g.lineTo(px, py); else g.moveTo(px, py);
+      });
+      g.stroke();
+    }
+    g.restore();
+  }
+  function text(str, x, y, { size = 18, color = C.pencil, align = 'left', base = 'alphabetic', weight = '600', italic = false } = {}) {
+    g.save();
+    g.font = `${italic ? 'italic ' : ''}${weight} ${size}px "Trebuchet MS", "Noto Sans CJK SC", "PingFang SC", sans-serif`;
+    g.fillStyle = color; g.textAlign = align; g.textBaseline = base;
+    g.fillText(str, x, y);
+    g.restore();
+  }
+
+  // ---- view state -----------------------------------------------------------------------------------
+  let ghost = null;             // speed the pencil tip is hovering for the next column
+  let keyGhost = null;
+  let focusNodes = false;
+  let restoringFocus = false;
+  let keepFocus = false;        // focus sat on a dot when the last leg ended: return it to the next leg's dots
+  let pointerAt = null, restingAt = null;   // last real pointer position; where it rested at the last rebuild   // focus handed back after a rebuild is not a new choice       // after Start, hand keyboard focus to the speed dots          // the same, when the arrow keys put it there (keys start from hold)
+  let hoverPreview = null;
+  let anim = null;              // rolling segment of the current leg
+  let ceremony = null;
+  // Only the last column's roll holds the next leg's dots back; the stamp after it can be skipped by a move.
+  const rolling = () => Boolean(ceremony?.roll) && now() - ceremony.start < ceremony.roll.dur;          // finished leg being staged before the next leg shows
+  let flashes = [];             // red circles and torn tickets
+  let drag = null;
+  let suppressClick = false;
+  let lastCoach = { key: 'coach.start', vars: {}, tone: '' };
+  let endShownFor = -1;
+  let trainActor = null;
+  let lastActionId = null;      // the move the train is acting out, for the life witness
+  const now = () => (window.GAPlayTime ? window.GAPlayTime() : performance.now());
+  // Idle motion (bob, sway, blink) runs on time since the run started, so two runs started together look alike.
+  let ambientEpoch = 0;
+  const amb = () => now() - ambientEpoch;
+  const playing = () => G.status() === 'playing' && document.documentElement.dataset.gaState !== 'paused';
+
+  // ---- drawing ------------------------------------------------------------------------------------------
+  function drawPaper() {
+    g.fillStyle = C.paper; g.fillRect(-2000, -2000, 6000, 6000);
+    g.strokeStyle = C.grid; g.lineWidth = 1; g.globalAlpha = 0.55;
+    g.beginPath();
+    for (let x = 0; x <= WORLD.w; x += 25) { g.moveTo(x, 0); g.lineTo(x, WORLD.h); }
+    for (let y = 0; y <= WORLD.h; y += 25) { g.moveTo(0, y); g.lineTo(WORLD.w, y); }
+    g.stroke(); g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(194,65,45,0.45)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(80, 0); g.lineTo(80, WORLD.h); g.stroke();
+    for (let y = 40; y < WORLD.h; y += 70) {
+      g.fillStyle = '#e9e1cb'; g.beginPath(); g.arc(36, y, 11, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#b8ad92'; g.lineWidth = 1.5; g.stroke();
+    }
+  }
+
+  function drawChart(L, trace, partial, tNow, finished) {
+    const geo = chartGeom(L, tNow);
+    // chart paper
+    g.fillStyle = 'rgba(255,253,245,0.9)'; g.fillRect(CH.x, CH.y, CH.w, CH.h);
+    g.lineWidth = 1;
+    for (let c = 0; c <= geo.cols; c += 1) {
+      g.strokeStyle = c % 5 === 0 ? C.gridStrong : C.grid;
+      g.beginPath(); g.moveTo(geo.tx(c * DT), CH.y); g.lineTo(geo.tx(c * DT), CH.y + CH.h); g.stroke();
+    }
+    for (let v = 0; v <= CH.vtop; v += 2) {
+      g.strokeStyle = v % 10 === 0 ? C.gridStrong : C.grid;
+      g.beginPath(); g.moveTo(CH.x, geo.vy(v)); g.lineTo(CH.x + CH.w, geo.vy(v)); g.stroke();
+    }
+    pencilLine([[CH.x, CH.y - 6], [CH.x, CH.y + CH.h], [CH.x + CH.w + 8, CH.y + CH.h]], 2.2);
+    for (let v = 0; v <= CH.vtop; v += 4) text(String(v), CH.x - 12, geo.vy(v) + 6, { size: 16, align: 'right' });
+    const step = geo.cols > 30 ? 4 : 2;
+    for (let c = 0; c <= geo.cols; c += step) text(String(c * DT), geo.tx(c * DT), CH.y + CH.h + 22, { size: 15, align: 'center' });
+    text(t('chart.speed'), CH.x - 8, CH.y - 14, { size: 16, align: 'left', italic: true });
+    text(t('chart.time'), CH.x + CH.w, CH.y + CH.h + 44, { size: 16, align: 'right', italic: true });
+    text(t('chart.cell'), CH.x + 10, CH.y + 22, { size: 15, color: C.ink, italic: true });
+    // timetable and signal lines
+    const dueX = geo.tx(L.due);
+    g.save(); g.setLineDash([8, 6]); g.strokeStyle = C.red; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(dueX, CH.y - 4); g.lineTo(dueX, CH.y + CH.h); g.stroke(); g.restore();
+    text(t('chart.due', { due: L.due }), dueX - 6, CH.y - 10, { size: 15, color: C.red, align: 'right' });
+    if (L.signal) {
+      const cx = geo.tx(L.signal.clear);
+      g.save(); g.setLineDash([3, 5]); g.strokeStyle = C.green; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(cx, CH.y + 30); g.lineTo(cx, CH.y + CH.h); g.stroke(); g.restore();
+      text(t('chart.clear', { clear: L.signal.clear }), cx + 6, CH.y + 44, { size: 14, color: C.green });
+    }
+    // ink area under the drawn line (and the part of the current segment rolled so far)
+    const pts = trace.map((p) => [geo.tx(p.t), geo.vy(p.v)]);
+    if (partial) {
+      const tau = partial.prog * DT;
+      pts.push([geo.tx(partial.t0 + tau), geo.vy(M.speedAt(partial.v0, partial.v1, tau))]);
+    }
+    if (pts.length > 1) {
+      g.save();
+      g.beginPath();
+      g.moveTo(pts[0][0], geo.vy(0));
+      for (const [x, y] of pts) g.lineTo(x, y);
+      g.lineTo(pts.at(-1)[0], geo.vy(0)); g.closePath();
+      g.fillStyle = C.inkFill; g.fill();
+      g.clip();
+      g.strokeStyle = 'rgba(43,76,155,0.55)'; g.lineWidth = 1.4;
+      g.beginPath();
+      for (let d = -CH.h; d < CH.w + CH.h; d += 11) { g.moveTo(CH.x + d, CH.y + CH.h); g.lineTo(CH.x + d + CH.h, CH.y); }
+      g.stroke();
+      g.restore();
+      pencilLine(pts, 3, C.ink, 0.8);
+    }
+    // the planned (full) current segment while rolling, as a faint pencil guide
+    if (partial) {
+      const a = [geo.tx(partial.t0), geo.vy(partial.v0)], b = [geo.tx(partial.t0 + DT), geo.vy(partial.v1)];
+      g.save(); g.globalAlpha = 0.4; pencilLine([a, b], 2, C.pencil, 0.6); g.restore();
+    }
+    // ghost of the next column
+    const last = trace.at(-1);
+    if (!finished && !partial && ghost !== null && last) {
+      const a = [geo.tx(last.t), geo.vy(last.v)], b = [geo.tx(last.t + DT), geo.vy(ghost)];
+      g.save();
+      g.beginPath(); g.moveTo(a[0], geo.vy(0)); g.lineTo(...a); g.lineTo(...b); g.lineTo(b[0], geo.vy(0)); g.closePath();
+      g.fillStyle = C.highlight; g.fill();
+      g.setLineDash([7, 5]); g.strokeStyle = last.v - ghost > BRAKE ? C.red : C.pencil; g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke();
+      g.restore();
+      const metres = M.area(last.v, ghost);
+      text(`+${metres} m`, (a[0] + b[0]) / 2, geo.vy(0) - 10, { size: 16, color: C.ink, align: 'center', weight: '700' });
+    }
+    // pencil tip at the current node
+    if (last && !finished) drawPencil(geo.tx((partial ? partial.t0 + partial.prog * DT : last.t)), geo.vy(partial ? M.speedAt(partial.v0, partial.v1, partial.prog * DT) : last.v));
+    return geo;
+  }
+  function drawPencil(x, y) {
+    const bob = 0;   // the pencil holds still between moves; only the train and platform idle
+    g.save(); g.translate(x, y + bob); g.rotate(-0.75);
+    g.fillStyle = '#f2c14e'; g.fillRect(4, -5, 46, 10);
+    g.fillStyle = '#e8b4a0'; g.fillRect(50, -5, 9, 10);
+    g.fillStyle = '#f5deb3'; g.beginPath(); g.moveTo(4, -5); g.lineTo(-8, 0); g.lineTo(4, 5); g.closePath(); g.fill();
+    g.fillStyle = C.pencil; g.beginPath(); g.moveTo(-3, -1.8); g.lineTo(-8, 0); g.lineTo(-3, 1.8); g.closePath(); g.fill();
+    g.restore();
+  }
+
+  function drawTrack(L, pos, v, tNow, finished, record) {
+    const tg = trackGeom(L);
+    const y = TR.rail;
+    // background hills and trees, in pencil
+    pencilLine([[TR.x - 20, y - 70], [TR.x + 200, y - 120], [TR.x + 420, y - 80], [TR.x + 700, y - 135], [TR.x + 1000, y - 90], [TR.x + 1250, y - 130], [TR.x + TR.w + 30, y - 85]], 1.6, '#9aa0a8', 2);
+    // doodled clouds drift slowly and the tree crowns sway: the notebook world idles while you think
+    const drift = calm() ? 0 : amb() / 55;
+    for (let i = 0; i < 3; i += 1) {
+      const span = TR.w + 240;
+      const cx = TR.x - 120 + ((i * 520 + 160 + drift * (1 + i * 0.25)) % span), cy = y - 172 + i * 9;
+      g.save(); g.strokeStyle = '#a9b6c4'; g.lineWidth = 1.8; g.lineCap = 'round';
+      g.beginPath(); g.arc(cx - 22, cy + 4, 14, Math.PI * 0.55, Math.PI * 1.6); g.arc(cx, cy - 6, 19, Math.PI * 1.1, Math.PI * 1.95);
+      g.arc(cx + 24, cy + 3, 14, Math.PI * 1.4, Math.PI * 0.45); g.lineTo(cx - 24, cy + 18); g.stroke(); g.restore();
+    }
+    for (let i = 0; i < 7; i += 1) {
+      const tx = TR.x + 90 + i * 205, ty = y - 40;
+      const lean = calm() ? 0 : Math.sin(amb() / 650 + i * 1.7) * 3;
+      pencilLine([[tx, ty], [tx + lean * 0.3, ty - 26]], 2, '#8a8f96');
+      g.save(); g.strokeStyle = '#8a8f96'; g.lineWidth = 1.6; g.beginPath(); g.arc(tx + lean, ty - 38, 14, 0, Math.PI * 2); g.stroke(); g.restore();
+    }
+    // rails and sleepers
+    for (let m = 0; m <= L.mark + L.tol.ok + 50; m += 8) {
+      const x = tg.sx(m);
+      pencilLine([[x, y + 4], [x, y + 14]], 2, '#8b7f6a', 0.6);
+    }
+    pencilLine([[TR.x - 10, y], [TR.x + TR.w + 10, y]], 3, C.pencil, 0.6);
+    pencilLine([[TR.x - 10, y + 10], [TR.x + TR.w + 10, y + 10]], 2, C.pencil, 0.6);
+    for (let m = 0; m <= L.mark + L.tol.ok + 40; m += 40) {
+      const x = tg.sx(m);
+      pencilLine([[x, y + 18], [x, y + 28]], 1.5);
+      if (m % 80 === 0) text(`${m}`, x, y + 46, { size: 14, align: 'center', color: '#6b717a' });
+    }
+    // speed restriction zone: hatched stretch and a round sign
+    if (L.zone) {
+      const a = tg.sx(L.zone.from), b = tg.sx(L.zone.to);
+      g.save(); g.beginPath(); g.rect(a, y - 6, b - a, 22); g.clip();
+      g.strokeStyle = 'rgba(194,65,45,0.6)'; g.lineWidth = 2; g.beginPath();
+      for (let d = a - 30; d < b; d += 9) { g.moveTo(d, y + 16); g.lineTo(d + 22, y - 6); }
+      g.stroke(); g.restore();
+      const inside = pos >= L.zone.from && pos <= L.zone.to;
+      pencilLine([[a, y - 4], [a, y - 64]], 2.2);
+      g.save(); g.fillStyle = '#fffdf5'; g.strokeStyle = C.red; g.lineWidth = inside ? 5 : 3.5;
+      g.beginPath(); g.arc(a, y - 84, 22, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore();
+      text(t('track.limit', { limit: L.zone.limit }), a, y - 77, { size: 20, align: 'center', weight: '800', color: C.ink });
+    }
+    // signal post
+    if (L.signal) {
+      const x = tg.sx(L.signal.at);
+      // A leg that ran the red keeps the lamp red: it shows what the train passed, not the clock after.
+      const green = tNow >= L.signal.clear && !record?.spad;
+      pencilLine([[x, y - 4], [x, y - 92]], 2.6);
+      g.save(); g.fillStyle = C.night; g.fillRect(x - 12, y - 132, 24, 46);
+      g.fillStyle = green ? '#57c26a' : '#e2533d';
+      g.shadowColor = g.fillStyle; g.shadowBlur = calm() ? 0 : 12;
+      g.beginPath(); g.arc(x, green ? y - 100 : y - 119, 8, 0, Math.PI * 2); g.fill();
+      g.restore();
+      drawKeeper(x + 34, y - 4, green);
+    } else {
+      drawKeeper(tg.sx(L.mark * 0.45), y - 4, true);
+    }
+    // destination platform, chalk mark, buffer stop, gold band
+    const p0 = tg.sx(L.mark - L.tol.ok), p1 = tg.sx(L.mark + L.tol.ok);
+    g.save(); g.fillStyle = '#efe6cc'; g.fillRect(p0, y - 30, p1 - p0, 24); g.restore();
+    pencilLine([[p0, y - 6], [p0, y - 30], [p1, y - 30], [p1, y - 6]], 2);
+    g.save(); g.fillStyle = 'rgba(201,154,46,0.35)'; g.fillRect(tg.sx(L.mark - L.tol.gold), y - 30, Math.max(3, tg.sx(L.mark + L.tol.gold) - tg.sx(L.mark - L.tol.gold)), 24); g.restore();
+    const mx = tg.sx(L.mark);
+    pencilLine([[mx - 9, y - 27], [mx + 9, y - 9]], 4, C.chalk, 0.3);
+    pencilLine([[mx + 9, y - 27], [mx - 9, y - 9]], 4, C.chalk, 0.3);
+    text(t('track.mark'), mx, y - 36, { size: 13, align: 'center', color: '#8a6d1c' });
+    const bx = p1 + 6;
+    const crashed = record?.overrun;
+    const shake = crashed && !calm() ? Math.sin(amb() / 30) * 3 : 0;
+    pencilLine([[bx + shake, y - 2], [bx + shake, y - 36], [bx + 16 + shake, y - 36], [bx + 16 + shake, y - 2]], 3, crashed ? C.red : C.pencil);
+    if (crashed) scribble(bx + 8, y - 30, 34);
+    // start platform
+    pencilLine([[tg.sx(0) - 40, y - 30], [tg.sx(0), y - 30], [tg.sx(0), y - 6]], 2);
+    // commuters and the platform cat
+    const arrivedGood = record && !record.overrun && record.medal !== 'none';
+    for (let i = 0; i < 3; i += 1) drawCommuter(p0 + 4 + i * 16, y - 30, arrivedGood);
+    drawCat(p1 - 18, y - 30, pos, v, L, arrivedGood && record.medal === 'gold');
+    // the train
+    drawTrain(tg, pos, v, y);
+    // distance to the mark
+    if (!finished && G.status() === 'playing') {
+      const d = Math.round(L.mark - pos);
+      const x = tg.sx(pos);
+      const label = d >= 0 ? t('track.toGo', { d }) : t('track.past', { d: -d });
+      const lx = Math.max(TR.x + 40, Math.min(TR.x + TR.w - 80, x));
+      // paper backing so a drifting cloud never dims the distance
+      g.save(); g.font = '700 18px sans-serif'; const lw = g.measureText(label).width + 14; g.restore();
+      g.save(); g.fillStyle = 'rgba(251,247,234,0.92)'; g.beginPath(); g.roundRect(lx - lw / 2, y - 167, lw, 24, 6); g.fill(); g.restore();
+      text(label, lx, y - 150, { size: 18, align: 'center', color: C.ink, weight: '700' });
+      pencilLine([[x, y - 140], [x, y - 120]], 1.5, C.ink);
+    }
+    return tg;
+  }
+  function scribble(x, y, r) {
+    g.save(); g.strokeStyle = C.red; g.lineWidth = 2; g.beginPath();
+    for (let i = 0; i < 26; i += 1) {
+      const a = hash(i, 3) * Math.PI * 2, rr = r * (0.4 + hash(i, 9) * 0.6);
+      if (i) g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    g.stroke(); g.restore();
+  }
+  function drawTrain(tg, pos, v, y) {
+    const front = tg.sx(pos);
+    const len = 150;
+    const x0 = front - len;
+    const bounce = calm() || v === 0 ? 0 : Math.sin(amb() / 60) * 0.8;
+    g.save(); g.translate(0, bounce);
+    // two cars
+    for (const [cx, w] of [[x0, 70], [x0 + 76, 74]]) {
+      g.fillStyle = '#fffdf5'; g.fillRect(cx, y - 52, w, 40);
+      g.fillStyle = 'rgba(43,76,155,0.18)'; g.fillRect(cx, y - 30, w, 8);
+      pencilLine([[cx, y - 12], [cx, y - 52], [cx + w, y - 52], [cx + w, y - 12], [cx, y - 12]], 2.4, C.ink, 0.7);
+      for (let i = 0; i < 3; i += 1) {
+        g.save(); g.strokeStyle = C.ink; g.lineWidth = 1.8; g.beginPath(); g.arc(cx + 14 + i * 20, y - 40, 6, 0, Math.PI * 2); g.stroke(); g.restore();
+      }
+    }
+    // cab nose with driver
+    pencilLine([[front - 6, y - 52], [front + 6, y - 38], [front + 6, y - 12], [front - 6, y - 12]], 2.4, C.ink, 0.7);
+    g.save(); g.strokeStyle = C.pencil; g.lineWidth = 1.6; g.beginPath(); g.arc(front - 12, y - 41, 4, 0, Math.PI * 2); g.stroke(); g.restore();
+    g.restore();
+    // wheels turn with distance
+    const turn = pos / 1.5;
+    for (const wx of [x0 + 12, x0 + 56, x0 + 90, x0 + 134]) {
+      g.save(); g.translate(wx, y - 7); g.rotate(turn);
+      g.strokeStyle = C.pencil; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 7, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(-7, 0); g.lineTo(7, 0); g.stroke();
+      g.restore();
+    }
+    if (v > 0 && !calm()) {
+      for (let i = 0; i < Math.min(4, Math.ceil(v / 5)); i += 1) pencilLine([[x0 - 10 - i * 4, y - 46 + i * 9], [x0 - 34 - v * 2 - i * 4, y - 46 + i * 9]], 1.4, '#9aa0a8', 0.5);
+    }
+    const root = toScreen(front - len / 2, y);
+    const tl = toScreen(x0, y - 56);
+    const br = toScreen(front + 8, y);
+    // The cab nose with the driver is the train's face: what the player watches arrive.
+    const f0 = toScreen(front - 22, y - 54), f1 = toScreen(front + 8, y - 28);
+    trainActor = {
+      id: 'train', kind: 'actor', layer: canvas,
+      bounds: { x: tl.x, y: tl.y, width: br.x - tl.x, height: br.y - tl.y }, height: br.y - tl.y,
+      face: { x: f0.x, y: f0.y, width: f1.x - f0.x, height: f1.y - f0.y },
+      root, contact: { point: root, surface: root },
+    };
+  }
+  function drawCommuter(x, y, cheer) {
+    const lift = cheer && !calm() ? Math.abs(Math.sin(amb() / 160)) * 6 : 0;
+    // Waiting passengers shift their weight a little while the train is away.
+    const lean = cheer || calm() ? 0 : Math.sin(amb() / 260 + x * 0.7) * 2.5;
+    pencilLine([[x, y], [x + 4, y - 12], [x + 8, y]], 1.6);
+    pencilLine([[x + 4, y - 12], [x + 4 + lean, y - 26 - lift]], 1.6);
+    pencilLine(cheer ? [[x - 4, y - 34 - lift], [x + 4, y - 22 - lift], [x + 12, y - 34 - lift]] : [[x - 2 + lean, y - 14], [x + 4 + lean, y - 22], [x + 10 + lean, y - 14]], 1.6);
+    g.save(); g.strokeStyle = C.pencil; g.lineWidth = 1.6; g.beginPath(); g.arc(x + 4 + lean, y - 31 - lift, 5, 0, Math.PI * 2); g.stroke(); g.restore();
+  }
+  function drawCat(x, y, pos, v, L, jump) {
+    const close = L.mark - pos < 70 && v > 6;
+    const blink = !calm() && Math.floor(amb() / 1800) % 5 === 0 && (amb() % 1800) < 140;
+    const hop = jump && !calm() ? Math.abs(Math.sin(amb() / 200)) * 10 : 0;
+    const squash = close ? 0.55 : 1;
+    g.save(); g.translate(x, y - hop); g.scale(1, squash);
+    g.strokeStyle = C.pencil; g.lineWidth = 2; g.fillStyle = '#fffdf5';
+    g.beginPath(); g.ellipse(0, -10, 12, 10, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.arc(0, -26, 8, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(-7, -30); g.lineTo(-5, -38); g.lineTo(-2, -32); g.moveTo(7, -30); g.lineTo(5, -38); g.lineTo(2, -32); g.stroke();
+    g.beginPath(); g.moveTo(12, -8); g.quadraticCurveTo(24 + (calm() ? 0 : Math.sin(amb() / 150) * 5), -14 + (calm() ? 0 : Math.sin(amb() / 190) * 7), 20, -26); g.stroke();
+    if (!blink) { g.fillStyle = C.pencil; g.fillRect(-4, -28, 2, 2.5); g.fillRect(2, -28, 2, 2.5); }
+    g.restore();
+  }
+  function drawKeeper(x, y, green) {
+    const sway = calm() ? 0 : Math.sin(amb() / 520) * 0.25;
+    pencilLine([[x - 6, y], [x, y - 18], [x + 6, y]], 1.8);
+    pencilLine([[x, y - 18], [x, y - 40]], 1.8);
+    g.save(); g.strokeStyle = C.pencil; g.lineWidth = 1.8; g.beginPath(); g.arc(x, y - 47, 6, 0, Math.PI * 2); g.stroke(); g.restore();
+    g.save(); g.translate(x, y - 36); g.rotate(-0.6 + sway);
+    pencilLine([[0, 0], [16, 0]], 1.8);
+    g.fillStyle = green ? 'rgba(87,194,106,0.8)' : 'rgba(242,180,60,0.9)'; g.fillRect(14, -2, 8, 10);
+    g.restore();
+  }
+  // The cab's tea glass tilts with the slope of the line: the acceleration, dv/dt.
+  function drawTea(accel, spilt) {
+    const x = 1510, y = 300;
+    g.save(); g.translate(x, y);
+    g.strokeStyle = C.pencil; g.lineWidth = 2; g.fillStyle = 'rgba(255,253,245,0.95)';
+    g.beginPath(); g.roundRect(-58, -48, 116, 104, 14); g.fill(); g.stroke();
+    const tilt = Math.max(-0.6, Math.min(0.6, -accel * 0.32));
+    g.beginPath(); g.moveTo(-20, -22); g.lineTo(-15, 30); g.lineTo(15, 30); g.lineTo(20, -22); g.stroke();
+    g.save(); g.beginPath(); g.moveTo(-20, -22); g.lineTo(-15, 30); g.lineTo(15, 30); g.lineTo(20, -22); g.closePath(); g.clip();
+    g.translate(0, 2); g.rotate(tilt); g.fillStyle = 'rgba(176,112,52,0.75)'; g.fillRect(-40, -4, 80, 60); g.restore();
+    if (spilt) {
+      g.fillStyle = 'rgba(176,112,52,0.75)';
+      for (let i = 0; i < 4; i += 1) { g.beginPath(); g.ellipse(-30 + i * 18, 40 + (i % 2) * 4, 7, 3, 0, 0, Math.PI * 2); g.fill(); }
+    }
+    g.restore();
+    text(`${accel > 0 ? '+' : ''}${accel.toFixed(accel % 1 ? 1 : 0)} m/s²`, x, y + 76, { size: 15, align: 'center', color: Math.abs(accel) > 1 ? C.red : C.pencil });
+  }
+  function drawStamp(record, prog) {
+    const tg = trackGeom(ceremony.L);
+    const x = Math.min(TR.x + TR.w - 120, tg.sx(ceremony.L.mark)), y = TR.rail - 170;
+    const s = still() ? 1 : 1 + Math.max(0, 0.6 - prog * 1.4);
+    const color = record.medal === 'gold' ? C.gold : record.medal === 'none' ? C.red : record.medal === 'silver' ? '#7d8794' : '#a0673a';
+    g.save(); g.translate(x, y); g.rotate(-0.18); g.scale(s, s);
+    g.globalAlpha = still() ? 1 : Math.min(1, prog * 3);
+    g.strokeStyle = color; g.lineWidth = 5;
+    g.beginPath(); g.arc(0, 0, 58, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 49, 0, Math.PI * 2); g.stroke();
+    text(t(`medal.${record.medal}`), 0, 8, { size: 26, align: 'center', color, weight: '800' });
+    g.restore();
+  }
+  function drawEnding(status) {
+    if (status === 'won') {
+      g.save();
+      const cx = WORLD.w / 2, cy = 330;
+      for (let i = 0; i < 24; i += 1) {
+        const a = i / 24 * Math.PI * 2 + (calm() ? 0 : amb() / 4000);
+        g.strokeStyle = i % 2 ? 'rgba(201,154,46,0.55)' : 'rgba(242,214,75,0.55)'; g.lineWidth = 10;
+        g.beginPath(); g.moveTo(cx + Math.cos(a) * 140, cy + Math.sin(a) * 140); g.lineTo(cx + Math.cos(a) * 420, cy + Math.sin(a) * 420); g.stroke();
+      }
+      g.restore();
+    } else if (status === 'lost') {
+      g.save(); g.fillStyle = 'rgba(38,50,74,0.28)'; g.fillRect(-2000, -2000, 6000, 6000); g.restore();
+      g.save(); g.strokeStyle = C.red; g.lineWidth = 14; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(560, 180); g.lineTo(1040, 520); g.moveTo(1040, 180); g.lineTo(560, 520); g.stroke(); g.restore();
+    }
+  }
+  function drawFlashes() {
+    const time = now();
+    flashes = flashes.filter((f) => time - f.start < (still() ? 1e12 : 1600) && f.revision === K.S.turn);
+    for (const f of flashes) {
+      const k = still() ? 1 : Math.min(1, (time - f.start) / 400);
+      g.save(); g.strokeStyle = C.red; g.lineWidth = 4; g.globalAlpha = 0.85;
+      g.beginPath(); g.ellipse(f.x, f.y, f.r * k, f.r * 0.7 * k, -0.2, 0, Math.PI * 2 * k); g.stroke(); g.restore();
+    }
+  }
+
+  function frame() {
+    const time = now();
+    g.save(); g.translate(cam.ox, cam.oy); g.scale(cam.s, cam.s);
+    drawPaper();
+    const S = K.S;
+    const status = G.status();
+    if (ceremony && time - ceremony.start > ceremony.dur) ceremony = null;
+    // Reduced motion switched on mid-move: show where the move ends, now.
+    if (still()) { anim = null; if (ceremony?.roll) ceremony.roll = null; }
+    if (anim && (time - anim.start > anim.dur || anim.legIndex !== S.leg)) anim = null;
+    let L, trace, pos, v, tNow, partial = null, finished = false, record = null, accel = 0, spilt = false;
+    if (ceremony) {
+      L = ceremony.L; record = ceremony.record; finished = true;
+      const roll = ceremony.roll;
+      const prog = roll ? Math.min(1, (time - ceremony.start) / roll.dur) : 1;
+      if (roll && prog < 1) {
+        partial = { ...roll, prog };
+        trace = ceremony.trace.slice(0, -1);
+        pos = M.posAt(roll.s0, roll.v0, roll.v1, prog * DT);
+        v = M.speedAt(roll.v0, roll.v1, prog * DT);
+        if (record.overrun) pos = Math.min(pos, L.mark + L.tol.ok + 6);
+      } else {
+        trace = ceremony.trace; pos = record.overrun ? L.mark + L.tol.ok + 6 : ceremony.trace.at(-1).s; v = 0;
+      }
+      tNow = ceremony.trace.at(-1).t;
+      accel = roll ? (roll.v1 - roll.v0) / DT : 0;
+      spilt = record.spill;
+    } else {
+      L = S.legs[Math.min(S.leg, S.legs.length - 1)];
+      trace = S.trace; tNow = S.t; pos = S.pos; v = S.v;
+      if (status !== 'playing' && S.lastLeg) record = S.lastLeg.record;
+      if (anim) {
+        const prog = Math.min(1, (time - anim.start) / anim.dur);
+        partial = { ...anim, prog };
+        trace = S.trace.slice(0, -1);
+        pos = M.posAt(anim.s0, anim.v0, anim.v1, prog * DT);
+        v = M.speedAt(anim.v0, anim.v1, prog * DT);
+        tNow = anim.t0 + prog * DT;
+      }
+      const lastSeg = S.last && S.last.legIndex === S.leg ? S.last : null;
+      accel = lastSeg ? (lastSeg.v1 - lastSeg.v0) / DT : 0;
+      if (ghost !== null && !anim) accel = (ghost - S.v) / DT;
+      spilt = S.flags.spill;
+    }
+    drawChart(L, trace, partial, tNow, finished);
+    drawTrack(L, pos, v, tNow, finished && (!ceremony?.roll || time - ceremony.start >= ceremony.roll.dur), record);
+    drawTea(accel, spilt);
+    drawFlashes();
+    if (ceremony && (!ceremony.roll || time - ceremony.start >= ceremony.roll.dur)) {
+      drawStamp(ceremony.record, (time - ceremony.start - (ceremony.roll?.dur ?? 0)) / 900);
+    }
+    if (!ceremony && status !== 'playing') drawEnding(status);
+    g.restore();
+    syncOverlay();
+    requestAnimationFrame(frame);
+  }
+
+  // ---- DOM overlay: nodes for the next column, prompt, HUD, end card ----------------------------------
+  let overlayKey = '';
+  function syncOverlay() {
+    const S = K.S;
+    const busy = rolling() || Boolean(anim);
+    const key = [S.turn, S.leg, lang, cam.W, cam.H, busy, G.status()].join('|');
+    if (key === overlayKey) {
+      // Hover and keyboard choice only move the highlight; the buttons stay the same elements.
+      for (const b of nodesEl.querySelectorAll('.node')) {
+        const on = ghost === Number(b.dataset.gaAction.slice(6));
+        if (on !== b.hasAttribute('data-ghost')) b.toggleAttribute('data-ghost', on);
+      }
+      return;
+    }
+    overlayKey = key;
+    layout();
+  }
+  // Exact consequences of each reachable node, from a silent rules probe on a snapshot.
+  let lastPreview = null;
+  function probeAll(acts) {
+    const out = new Map();
+    const snap = G.snapshot();
+    const b0 = K.S;
+    const before = { leg: b0.leg, done: b0.done.length, pos: b0.pos, v: b0.v, t: b0.t, points: b0.points, tickets: b0.tickets, fined: b0.flags.speeding };
+    const L = b0.legs[Math.min(b0.leg, b0.legs.length - 1)];
+    for (const a of acts) {
+      let after;
+      G.withoutNotifications(() => { G.step(a.id); after = G.state(); G.restore(snap); });
+      const sameLeg = after.leg === before.leg && after.done.length === before.done;
+      const metres = sameLeg ? after.pos - before.pos : M.area(before.v, a.n);
+      const kinds = new Set(after.ev.map((e) => e.kind));
+      // Past this point not even the emergency brake stops the train before the platform end.
+      const stuck = sameLeg && a.n > 0 && after.pos + M.stopDistance(a.n, M.EMERGENCY) > L.mark + L.tol.ok;
+      // Past this point the red signal can no longer be held before its clear time.
+      const doomedRed = sameLeg && !after.out && !kinds.has('spad') && M.committedToRed(L, after.t, after.pos, a.n);
+      // Each restriction fines once; later columns over the limit still deserve a word.
+      const overLimit = !kinds.has('speeding') && before.fined && M.judge(L, before.t, before.pos, before.v, a.n).speeding;
+      out.set(a.id, { metres, points: after.points - before.points, tickets: after.tickets - before.tickets,
+        torn: after.ev.filter((e) => e.kind === 'ticket').length, refill: !sameLeg && !after.out, kinds, stuck, doomedRed, overLimit,
+        lost: after.out === 'lost' && after.cause !== 'stars' });
+    }
+    return out;
+  }
+  // The label reads rightwards when it fits before the tea cup, else leftwards when it fits before
+  // the page edge; a label that fits neither side shrinks and takes the roomier side.
+  function placeLabel(b, x) {
+    const right = toScreen(1440, 0).x - x - 8, left = x - 8;
+    let w = b.getBoundingClientRect().width;
+    if (w > right && w > left) { b.classList.add('compact'); w = b.getBoundingClientRect().width; }
+    const flip = w > right && (w <= left || left > right);
+    b.classList.toggle('flip', flip);
+    b.style.left = `${flip ? x + 11 : x - 11}px`;
+  }
+  function legalSpeeds() { return G.legalActions().map((a) => ({ ...a, n: Number(a.id.slice(6)) })); }
+  function layout() {
+    const status = G.status();
+    // Probe first: stepping mutates the live state object and restore swaps in a fresh one.
+    const preview = status === 'playing' ? probeAll(legalSpeeds()) : null;
+    lastPreview = preview;
+    const S = K.S;
+    const L = S.legs[Math.min(S.leg, S.legs.length - 1)];
+    const geo = chartGeom(L, S.t);
+    const busy = rolling();
+    // Keyboard focus survives the rebuild: it returns to the same speed, or to hold after a move.
+    const focused = nodesEl.contains(document.activeElement) ? Number(document.activeElement.dataset.gaAction?.slice(6)) : null;
+    // Dots are hidden during a leg-end roll, which drops focus: keep the wish until they show again.
+    if (focused !== null || keepFocus) focusNodes = true;
+    const wantFocus = focusNodes;
+    restingAt = pointerAt;
+    nodesEl.replaceChildren();
+    if (status === 'playing') {
+      const acts = legalSpeeds();
+      const x = geo.tx(S.t + DT);
+      const unit = (CH.h / CH.vtop) * cam.s;
+      const h = Math.max(12, unit * 2 - 2);
+      for (const a of acts) {
+        const p = toScreen(x, geo.vy(a.n));
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'node';
+        b.dataset.gaAction = a.id;
+        b.dataset.type = a.type;
+        b.dataset.gaWorldObject = 'speed-line';
+        b.setAttribute('aria-label', t('tip.speed', { n: a.n }));
+        Object.assign(b.style, { left: `${p.x - 11}px`, top: `${p.y - h / 2}px`, height: `${h}px` });
+        if (ghost === a.n) b.dataset.ghost = '';
+        const r = preview.get(a.id);
+        const tip = document.createElement('span');
+        tip.className = 'tip';
+        tip.dataset.gaPreview = '';
+        const metres = document.createElement('span');
+        metres.textContent = t('tip.metres', { m: r.metres });
+        tip.append(metres);
+        if (r.points) {
+          const pts = document.createElement('span');
+          pts.dataset.gaDelta = 'points';
+          pts.dataset.gaValue = String(r.points);
+          pts.textContent = ` · ${t('tip.points', { n: r.points })}`;
+          tip.append(pts);
+        }
+        const note = (text, delta) => {
+          const s = document.createElement('span');
+          s.className = 'bad';
+          if (delta !== undefined) { s.dataset.gaDelta = 'tickets'; s.dataset.gaValue = String(delta); }
+          s.textContent = ` · ${text}`;
+          tip.append(s);
+        };
+        // What the column itself causes, in words, then its ticket cost.
+        for (const kind of ['overrun', 'spad', 'speeding', 'late', 'cancelled']) if (r.kinds.has(kind)) note(t(`tip.${kind}`));
+        if (r.overLimit) note(t('tip.overLimit'));
+        if (r.stuck) note(t('tip.stuck'));
+        if (r.doomedRed) note(t('tip.doomedRed'));
+        if (a.type === 'emergency') note(t('tip.spill'));
+        if (r.refill) {
+          // Arriving hands out the next leg's fresh book: say what is torn first, then the net change.
+          if (r.tickets) {
+            const s = document.createElement('span');
+            if (r.torn) s.className = 'bad';
+            s.dataset.gaDelta = 'tickets'; s.dataset.gaValue = String(r.tickets);
+            s.textContent = ` · ${t(r.torn ? 'tip.tornBook' : 'tip.newBook', { torn: r.torn, book: S.ticketBook, n: `+${r.tickets}` })}`;
+            tip.append(s);
+          } else if (r.torn) note(t('tip.tickets', { n: -r.torn }));
+        } else if (r.tickets) note(t('tip.tickets', { n: r.tickets }), r.tickets);
+        b.append(tip);
+        if (busy) b.style.visibility = 'hidden';
+        nodesEl.append(b);
+        placeLabel(b, p.x);
+      }
+      if (wantFocus && !busy) {
+        const all = [...nodesEl.querySelectorAll('.node')];
+        const byN = (n) => all.find((el) => Number(el.dataset.gaAction.slice(6)) === n);
+        const target = (focused !== null && byN(focused)) || byN(S.v) || all[0];
+        if (target) { restoringFocus = true; target.focus({ preventScroll: true }); restoringFocus = false; focusNodes = false; keepFocus = false; }
+      }
+      if (S.turn === 0 && !busy) {
+        const first = acts.find((a) => a.n === Math.min(L.vmax, 4)) ?? acts.at(-1);
+        const el = nodesEl.querySelector(`[data-ga-action="${first.id}"]`);
+        if (el) {
+          const p = toScreen(x, geo.vy(first.n));
+          const prompt = document.createElement('span');
+          prompt.className = 'prompt';
+          prompt.dataset.gaPrompt = first.id;
+          prompt.textContent = t('coach.firstPrompt');
+          Object.assign(prompt.style, { left: `${p.x - 4}px`, top: `${p.y - h / 2 - 6}px` });
+          nodesEl.append(prompt);
+        }
+      }
+    }
+    hud();
+    renderEnd();
+  }
+  function hud() {
+    const S = K.S;
+    const total = S.legs.length;
+    // While a finished leg is staged, the header still describes that leg; the next one follows.
+    const staged = ceremony && G.status() === 'playing' ? ceremony.record : null;
+    const L = staged ? ceremony.L : S.legs[Math.min(S.leg, S.legs.length - 1)];
+    const legNo = staged ? Number(staged.id.slice(4)) : Math.min(S.leg + 1, total);
+    const now = staged ? staged.time : S.t;
+    ui.goal.textContent = t('goal', { n: legNo, total, from: t(`station.${L.from}`), to: t(`station.${L.to}`), mark: L.mark, due: L.due });
+    if (staged) ui.goal.textContent += ` ${t('goal.staged', { medal: t(`medal.${staged.medal}`) })}`;
+    else if (S.t > 0 && !S.out && S.leg < total) {
+      const d = Math.round(L.mark - S.pos);
+      ui.goal.textContent += ` ${d >= 0 ? t('goal.left', { d }) : t('goal.past', { d: -d })}`;
+    }
+    ui.clock.textContent = t('hud.clockValue', { t: now, due: L.due });
+    const level = (staged ? staged.late : S.flags.late) || now > L.due ? 'danger' : now >= L.due - 8 ? 'warn' : 'ok';
+    ui.clockMeter.dataset.gaLevel = level;
+    const warn = ui.clockMeter.querySelector('.warning');
+    warn.hidden = level === 'ok';
+    warn.textContent = level === 'danger' ? t('hud.late') : t('hud.soon');
+    ui.tickets.textContent = `${S.tickets}`;
+    // A red signal within reach is a danger to every ticket on the leg: some next column would
+    // make passing it on red unavoidable.
+    const Lnow = S.legs[Math.min(S.leg, S.legs.length - 1)];
+    const redAhead = G.status() === 'playing' && G.legalActions().some((x) =>
+      M.committedToRed(Lnow, S.t + DT, S.pos + M.area(S.v, Number(x.id.slice(6))), Number(x.id.slice(6))) ||
+      M.judge(Lnow, S.t, S.pos, S.v, Number(x.id.slice(6))).spad);
+    // Any next column that would tear the leg's last ticket is shown before it can happen.
+    const lethal = G.status() === 'playing' && [...(lastPreview?.values() ?? [])].some((r) => r.lost);
+    Object.assign(ui.ticketMeter.dataset, { gaMax: String(S.ticketBook), gaLevel: S.tickets <= 1 || redAhead || lethal ? 'danger' : 'ok' });
+    ui.pointsMeter.dataset.gaMax = String(S.legs.length * 3);
+    const tw = ui.ticketMeter.querySelector('[data-ga-warning]');
+    tw.hidden = !(S.tickets === 1 || redAhead || lethal);
+    tw.textContent = redAhead ? t('hud.redAhead') : S.tickets === 1 ? t('hud.lastTicket') : t('hud.ticketsAtRisk');
+    ui.points.textContent = `${S.points}/${S.legs.length * 3}`;
+    // Stars are a deadline: the target must be met by the time the last leg is done.
+    const need = S.target - S.points, after = S.legs.length - S.legsDone - 1;
+    ui.pointsTarget.textContent = t('hud.target', { n: S.target, legs: S.legs.length });
+    Object.assign(ui.pointsMeter.dataset, { gaDue: String(S.legs.length), gaTarget: String(S.target),
+      gaLevel: need <= 0 ? 'ok' : need > after * 3 ? 'danger' : 'caution' });
+    const pw = ui.pointsMeter.querySelector('[data-ga-warning]');
+    // While playing, say how many stars this leg itself must earn, or that the target is out of reach.
+    pw.hidden = !(G.status() === 'playing' && need > 0 && need > after * 3);
+    pw.textContent = need > 3 * (after + 1) ? t('hud.starsLost', { n: need }) : t('hud.starsNeed', { n: need - after * 3 });
+    ui.locale.textContent = t('setting.locale');
+    ui.sound.textContent = t(sound.enabled ? 'setting.soundOn' : 'setting.soundOff');
+    ui.keys.textContent = t('keys');
+    for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+    for (const el of document.querySelectorAll('[data-i18n-label]')) el.setAttribute('aria-label', t(el.dataset.i18nLabel));
+    document.title = t('title');
+    const firstMove = S.turn === 1 && S.leg === 0 && S.last && lastCoach.tone !== 'bad';
+    if (firstMove) {
+      const m = Math.round(S.pos - S.last.s0);
+      coach.textContent = t('coach.confirmed', { m });
+      coach.dataset.gaConfirmed = `speed-${S.last.v1}`;
+      coach.dataset.tone = 'good';
+    } else {
+      coach.textContent = t(lastCoach.key, lastCoach.vars);
+      delete coach.dataset.gaConfirmed;
+      coach.dataset.tone = lastCoach.tone;
+    }
+  }
+  function renderEnd() {
+    const S = K.S;
+    const status = G.status();
+    if (status === 'playing') { ui.end.hidden = true; return; }
+    ui.end.hidden = false;
+    ui.end.dataset.outcome = status;
+    ui.endTitle.textContent = t(status === 'won' ? 'end.won' : S.cause === 'stars' ? 'end.lostStars' : S.cause === 'spad' ? 'end.lostSpad' : 'end.lost');
+    ui.endStamp.textContent = t(status === 'won' ? 'end.stampWon' : 'end.stampLost');
+    ui.endCause.textContent = status === 'won' ? t('end.wonCause', { points: S.points, target: S.target }) : t(`cause.${S.cause}`, { got: S.points, need: S.target });
+    if (status === 'lost') ui.endCause.dataset.gaCause = S.cause === 'stars' ? 'points' : S.cause; else ui.endCause.dataset.gaCause = 'none';
+    ui.endLegs.replaceChildren(...S.done.map((r) => {
+      const li = document.createElement('li');
+      li.textContent = t('end.leg', { from: t(`station.${r.from}`), to: t(`station.${r.to}`), medal: t(`medal.${r.medal}`), e: Math.abs(Math.round(r.error)), time: r.time, due: r.due });
+      return li;
+    }));
+    ui.retry.textContent = t('end.retry');
+    if (endShownFor !== S.turn) {
+      endShownFor = S.turn;
+      cue(status === 'won' ? 'fanfare' : 'lose', ui.end, status === 'won' ? 'win' : 'loss');
+    }
+  }
+
+  // ---- coaching from state and events -------------------------------------------------------------
+  function contextCoach(S) {
+    const L = S.legs[Math.min(S.leg, S.legs.length - 1)];
+    if (S.turn === 0) return { key: 'coach.start', vars: {}, tone: '' };
+    if (L.signal && S.pos <= L.signal.at && S.t < L.signal.clear) {
+      if (S.v === 0 && S.pos > 0) return { key: 'coach.hold', vars: {}, tone: '' };
+      return { key: 'coach.signal', vars: { at: L.signal.at, clear: L.signal.clear }, tone: '' };
+    }
+    if (L.zone && S.pos < L.zone.to) return { key: 'coach.zone', vars: { limit: L.zone.limit }, tone: '' };
+    if (S.v === 0 && S.pos > 0 && S.pos < L.mark - L.tol.ok) return { key: 'coach.short', vars: { d: Math.round(L.mark - S.pos) }, tone: '' };
+    return { key: 'coach.rolling', vars: {}, tone: '' };
+  }
+
+  K.on((ev) => {
+    const S = K.S;
+    const time = now();
+    if (ev !== 'step') {
+      anim = null; ceremony = null; flashes = []; ghost = null; keyGhost = null; endShownFor = -1;
+      lastCoach = contextCoach(S);
+      overlayKey = '';
+      return;
+    }
+    const events = S.ev || [];
+    const seg = S.last;
+    const legEvent = events.find((e) => e.kind === 'leg');
+    const rollDur = still() ? 0 : 700;
+    if (legEvent) {
+      keepFocus = nodesEl.contains(document.activeElement) || keepFocus;
+      const done = S.lastLeg;
+      ceremony = {
+        L: done.leg, trace: done.trace, record: done.record, start: time,
+        dur: still() ? 0 : rollDur + (FAST ? 300 : 1300),   // fast automation keeps the roll, shortens the stamp
+        // The last column of a finished run is drawn where it ended, so the result card never hides the cause.
+        roll: rollDur && G.status() === 'playing' ? { t0: seg.t0, s0: seg.s0, v0: seg.v0, v1: seg.v1, dur: rollDur } : null,
+      };
+      anim = null;
+    } else {
+      ceremony = null;   // any move, by click, key or the Game API, ends the previous leg's ceremony
+    }
+    if (!legEvent && rollDur) {
+      anim = { legIndex: S.leg, t0: seg.t0, s0: seg.s0, v0: seg.v0, v1: seg.v1, start: time, dur: rollDur };
+    }
+    ghost = null; keyGhost = null;
+    lastActionId = `speed-${seg.v1}`;
+    cue('scratch', coach, 'ack', { speed: seg.v1 });
+    if (seg.v1 > 0 || seg.v0 > 0) sound.play('roll', { speed: (seg.v0 + seg.v1) / 2 });
+    let coachNext = contextCoach(S);
+    const L = (legEvent ? S.lastLeg.leg : S.legs[S.leg]);
+    const tg = trackGeom(L);
+    let tore = false;   // one tearing sound per column, however many tickets go
+    for (const e of events) {
+      if (e.kind === 'spill') { cue('splash', null, 'mistake'); coachNext = { key: 'coach.spill', vars: {}, tone: 'bad' }; flashes.push({ x: 1510, y: 300, r: 70, start: time, revision: S.turn }); }
+      if (e.kind === 'speeding') { coachNext = { key: 'coach.speeding', vars: { limit: L.zone.limit }, tone: 'bad' }; flashes.push({ x: tg.sx(L.zone.from), y: TR.rail - 84, r: 40, start: time, revision: S.turn }); }
+      if (e.kind === 'spad') { coachNext = { key: 'coach.spad', vars: {}, tone: 'bad' }; flashes.push({ x: tg.sx(L.signal.at), y: TR.rail - 110, r: 44, start: time, revision: S.turn }); }
+      if (e.kind === 'late') { coachNext = { key: 'coach.late', vars: {}, tone: 'bad' }; }
+      if (e.kind === 'overrun') { cue('thud', null, 'mistake'); coachNext = { key: S.leg < S.legs.length && !S.out ? 'coach.overrunNext' : 'coach.overrun', vars: { d: Math.round(e.by + L.tol.ok), book: S.ticketBook }, tone: 'bad' }; }
+      if (e.kind === 'cancelled') coachNext = { key: 'coach.cancelled', vars: {}, tone: 'bad' };
+      if (e.kind === 'short') coachNext = { key: 'coach.starsShort', vars: { got: e.got, need: e.need }, tone: 'bad' };
+      if (e.kind === 'ticket' && !tore) { tore = true; cue('tear', ui.ticketMeter, 'mistake'); }
+    }
+    // A run that ends on this column keeps the cause it was given above (signal, tickets, stars).
+    if (legEvent && G.status() === 'lost') {
+      /* keep the event's own line */
+    } else if (legEvent && legEvent.record.voided) {
+      coachNext = { key: 'coach.voided', vars: { e: Math.abs(Math.round(legEvent.record.error)) }, tone: 'bad' };
+      cue('stamp', ui.pointsMeter, 'contact');
+    } else if (legEvent && !legEvent.record.overrun && !legEvent.record.cancelled) {
+      const r = legEvent.record;
+      coachNext = { key: 'coach.arrive', vars: { e: Math.abs(Math.round(r.error)), medal: t(`medal.${r.medal}`) }, tone: r.medal === 'gold' ? 'good' : '' };
+      cue(r.medal === 'gold' ? 'bell' : 'stamp', ui.pointsMeter, 'contact');
+    }
+    if (!legEvent && events.some((e) => e.kind === 'segment') && S.legs[S.leg] && S.t >= S.legs[S.leg].due - 8 && S.t <= S.legs[S.leg].due) cue('tick', null, 'warning');
+    lastCoach = coachNext;
+    overlayKey = '';
+  });
+
+  // ---- input --------------------------------------------------------------------------------------------
+  function commit(n) {
+    if (!playing()) return false;
+    if (ceremony) { ceremony = null; overlayKey = ''; }
+    sound.unlock();
+    return G.step(`speed-${n}`);
+  }
+  function nearestLegal(worldY) {
+    const S = K.S;
+    const L = S.legs[Math.min(S.leg, S.legs.length - 1)];
+    const geo = chartGeom(L, S.t);
+    const want = geo.vFromY(worldY);
+    let best = null;
+    for (const a of legalSpeeds()) if (best === null || Math.abs(a.n - want) < Math.abs(best - want)) best = a.n;
+    return best;
+  }
+  // A dot that slides under a resting pointer after a rebuild is not hovered until the pointer moves.
+  window.addEventListener('pointermove', (e) => { pointerAt = [e.clientX, e.clientY]; }, true);
+  window.addEventListener('pointerdown', (e) => { pointerAt = [e.clientX, e.clientY]; }, true);
+  nodesEl.addEventListener('pointerover', (e) => {
+    const b = e.target.closest('.node');
+    if (restingAt && e.clientX === restingAt[0] && e.clientY === restingAt[1]) return;
+    restingAt = null;
+    if (b && !drag) { ghost = Number(b.dataset.gaAction.slice(6)); }
+  });
+  nodesEl.addEventListener('pointerout', (e) => {
+    const b = e.target.closest('.node');
+    if (b && !drag && !b.contains(e.relatedTarget)) ghost = null;
+  });
+  nodesEl.addEventListener('focusin', (e) => {
+    if (restoringFocus) return;
+    const b = e.target.closest('.node');
+    if (b) ghost = Number(b.dataset.gaAction.slice(6));
+  });
+  window.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest?.('[data-ga-action]');
+    if (b) b.setAttribute('aria-pressed', 'true');
+    if (!playing() || ceremony) { if (ceremony) { ceremony = null; overlayKey = ''; } return; }
+    const onNode = Boolean(e.target.closest?.('.node'));
+    const onStage = e.target === canvas;
+    if (!onNode && !onStage) return;
+    const w = toWorld(e.clientX, e.clientY);
+    const S = K.S;
+    const L = S.legs[Math.min(S.leg, S.legs.length - 1)];
+    const geo = chartGeom(L, S.t);
+    const nearColumn = Math.abs(w.x - geo.tx(S.t + DT)) < Math.max(60, geo.cw) || Math.abs(w.x - geo.tx(S.t)) < 40;
+    if (!onNode && !(nearColumn && w.y > CH.y - 20 && w.y < CH.y + CH.h + 20)) return;
+    drag = { y0: e.clientY, moved: false };
+    ghost = nearestLegal(w.y);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    if (Math.abs(e.clientY - drag.y0) > 5) drag.moved = true;
+    const w = toWorld(e.clientX, e.clientY);
+    const n = nearestLegal(w.y);
+    if (n !== null) ghost = n;
+  });
+  window.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const moved = drag.moved;
+    drag = null;
+    if (moved && ghost !== null) { suppressClick = true; commit(ghost); setTimeout(() => { suppressClick = false; }, 0); }
+  });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-ga-restart]')) { G.reset(seed); sound.unlock(); cue('whistle', coach, 'ack'); return; }
+    const b = e.target.closest('.node');
+    if (!b) return;
+    if (suppressClick) { suppressClick = false; return; }
+    commit(Number(b.dataset.gaAction.slice(6)));
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!playing()) return;
+    const acts = legalSpeeds().map((a) => a.n);
+    if (!acts.length) return;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      // A pointer left resting on a dot must not decide where the keys start: they step from hold.
+      const onDot = e.target.closest?.('.node');
+      const base = onDot ? Number(onDot.dataset.gaAction.slice(6)) : keyGhost !== null && acts.includes(keyGhost) ? keyGhost : K.S.v;
+      const i = acts.indexOf(base);
+      const j = Math.max(0, Math.min(acts.length - 1, (i < 0 ? 0 : i) + (e.key === 'ArrowUp' ? 1 : -1)));
+      ghost = keyGhost = acts[j];
+      if (onDot) nodesEl.querySelector(`[data-ga-action="speed-${acts[j]}"]`)?.focus({ preventScroll: true });
+      sound.unlock();
+    } else if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space') {
+      if (e.target.closest?.('button:not(.node)')) return;
+      e.preventDefault();
+      const dot = e.target.closest?.('.node');
+      // Space always holds, as the key hint says; Enter takes the focused dot or the arrow choice.
+      const space = e.key === ' ' || e.code === 'Space';
+      const pick = space ? K.S.v : dot ? Number(dot.dataset.gaAction.slice(6)) : keyGhost ?? K.S.v;
+      if (e.repeat && !acts.includes(pick)) return;
+      commit(acts.includes(pick) ? pick : K.S.v);
+    }
+  });
+  ui.locale.addEventListener('click', () => {
+    lang = lang === 'en' ? 'zh-CN' : 'en';
+    document.documentElement.lang = lang;
+    const url = new URL(location.href); url.searchParams.set('lang', lang); history.replaceState(null, '', url);
+    overlayKey = '';
+    layout();
+  });
+  ui.sound.addEventListener('click', () => { sound.enabled = !sound.enabled; sound.unlock(); overlayKey = ''; layout(); });
+  addEventListener('resize', () => { resize(); overlayKey = ''; });
+  reduced.addEventListener?.('change', () => { overlayKey = ''; });
+
+  // ---- boot ---------------------------------------------------------------------------------------------
+  document.documentElement.lang = lang;
+  resize();
+  G.reset(seed);
+  // Start (from the kernel's ready panel) unlocks sound and blows the guard's whistle.
+  window.addEventListener('click', (e) => {
+    if (e.target.closest?.('[data-ga-ui="start"]')) { sound.unlock(); cue('whistle', coach, 'ack'); }
+  }, true);
+  let lastFlow = document.documentElement.dataset.gaState;
+  // When play starts (click, Enter or Space), keyboard focus goes to the speed dots.
+  new MutationObserver(() => {
+    const state = document.documentElement.dataset.gaState;
+    // A fresh start hands focus to the dots; Resume leaves it with the Pause control that opened the pause.
+    if (state === 'playing' && lastFlow === 'ready') { ambientEpoch = now(); focusNodes = true; overlayKey = ''; }
+    // Resume returns focus to the Pause control that opened the pause, unless the player already put it somewhere.
+    if (state === 'playing' && lastFlow === 'paused') {
+      requestAnimationFrame(() => {
+        const a = document.activeElement;
+        if (!a || a === document.body || !a.isConnected) ui.pause.focus({ preventScroll: true });
+      });
+    }
+    lastFlow = state;
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ga-state'] });
+  // Live rule inputs for paired rule replays (design/knowledge.json ruleCases).
+  Object.assign(G, { structureParameters: () => R.structureParameters(), setStructureParameter: (slot, key, value) => R.setStructureParameter(slot, key, value) });
+  window.__GA__ = G;
+  window.__GA_ART_STAGE__ = () => ({ scene: 'notebook-railway', subjects: trainActor ? [trainActor] : [] });
+  window.__GA_LIFE__ = () => ({
+    actors: trainActor ? [{ id: 'train', role: 'player', x: trainActor.bounds.x + trainActor.bounds.width / 2, y: trainActor.bounds.y,
+      height: trainActor.height, action: lastActionId, revision: K.S.turn,
+      state: !K.S.last || K.S.last.legIndex !== K.S.leg && !ceremony ? 'idle' : K.S.last.v1 > K.S.last.v0 ? 'accelerate' : K.S.last.v1 < K.S.last.v0 ? 'brake' : K.S.last.v1 > 0 ? 'cruise' : 'idle' }] : [],
+  });
+  lastCoach = contextCoach(K.S);
+  layout();
+  requestAnimationFrame(frame);
+})();
+
+</script>
+</body>
+</html>
