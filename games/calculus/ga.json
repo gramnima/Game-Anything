@@ -5,7 +5,8 @@
   "knowledgeGoal": "Read the area still to be shaded under a speed-time line and start braking early enough, because the braking area grows with the square of speed, to stop on the mark on time without speeding or passing a red signal.",
   "genre": {
     "en": "Train driving puzzle",
-    "zh-CN": "列车驾驶解谜"
+    "zh-CN": "列车驾驶解谜",
+    "zh-TW": "列車駕駛解謎"
   },
   "minutes": 6,
   "entry": "game/index.html",
@@ -25,6 +26,7 @@
   "i18n": {
     "locales": [
       "zh-CN",
+      "zh-TW",
       "en"
     ],
     "default": "zh-CN",

@@ -9,11 +9,14 @@
   const calm = () => reduced.matches;            // stop idle motion (fast automation keeps the world alive)
   const seed = /^\d+$/.test(params.get('seed') ?? '') ? Number(params.get('seed')) >>> 0 || 1 : 1;
   const tables = {};
-  await Promise.all(['en', 'zh-CN'].map(async (code) => {
+  await Promise.all(['en', 'zh-CN', 'zh-TW'].map(async (code) => {
     const response = await fetch(new URL(`i18n/${code}.json`, document.baseURI));
     tables[code] = await response.json();
   }));
-  let lang = params.get('lang') === 'en' ? 'en' : 'zh-CN';
+  const LANGS = ['zh-CN', 'zh-TW', 'en'];
+  const asked = params.get('lang');
+  // No valid ?lang: Traditional Chinese browsers (Taiwan, Hong Kong, Macau) start in zh-TW.
+  let lang = LANGS.includes(asked) ? asked : /^zh-(TW|HK|MO)|^zh-Hant/i.test(navigator.language || '') ? 'zh-TW' : 'zh-CN';
   const t = (key, vars = {}) => String(tables[lang][key] ?? tables.en[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
 
   const R = window.GAME_RULES;
@@ -931,7 +934,7 @@
     }
   });
   ui.locale.addEventListener('click', () => {
-    lang = lang === 'en' ? 'zh-CN' : 'en';
+    lang = LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length];
     document.documentElement.lang = lang;
     const url = new URL(location.href); url.searchParams.set('lang', lang); history.replaceState(null, '', url);
     overlayKey = '';
